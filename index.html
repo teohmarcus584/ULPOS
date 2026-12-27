@@ -298,13 +298,42 @@
       flex-wrap: wrap;
     }
     .receipt-logo-size-select {
-      padding: 8px 10px;
+      padding: 7px 10px;
       border-radius: 10px;
       border: 1px solid #cbd5e1;
       background: #ffffff;
       color: #0f172a;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       font-weight: 600;
+    }
+    .receipt-logo-adjustments {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 12px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #e2e8f0;
+    }
+    .receipt-logo-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .receipt-logo-field-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: #475569;
+    }
+    .receipt-logo-field input[type="range"] {
+      width: 100%;
+      accent-color: #2563eb;
+      cursor: pointer;
+    }
+    @media (max-width: 480px) {
+      .receipt-logo-adjustments { grid-template-columns: 1fr; }
     }
     h1 { font-size: 1.6rem; font-weight: 600; color: #0f172a; }
     .store-selector-header {
@@ -3348,7 +3377,6 @@ body:not(.admin-mode) #adminReportModal .stat-item.breakdown {
     <button id="sideChangePinBtn" class="menu-btn">🔑 Change PIN</button>
     <button id="sideStockAlertBtn" class="menu-btn">🔔 Stock Alerts: OFF</button>
     <button id="sideTelegramBtn" class="menu-btn">📱 Telegram Alerts</button>
-    <button id="sideDownloadStandaloneBtn" class="menu-btn">⬇️ Save Standalone HTML</button>
   </div>
 </div>
 </div> 
@@ -3424,14 +3452,40 @@ body:not(.admin-mode) #adminReportModal .stat-item.breakdown {
       <div class="receipt-logo-controls">
         <input type="file" id="receiptLogoFileInput" accept="image/*" style="display: none;">
         <button type="button" id="uploadReceiptLogoBtn" class="printer-action-btn printer-btn-primary" style="padding: 8px 12px; font-size: 0.8rem;">📁 Upload Logo</button>
-        <select id="receiptLogoSizeSelect" class="receipt-logo-size-select" title="Logo print width">
-          <option value="small">Small</option>
-          <option value="medium" selected>Medium</option>
-          <option value="large">Large</option>
-        </select>
         <button type="button" id="removeReceiptLogoBtn" class="printer-action-btn printer-btn-danger" style="padding: 8px 12px; font-size: 0.8rem; display: none;">🗑️ Remove</button>
       </div>
-      <div id="receiptLogoMetaText" class="printer-helper-note" style="margin: 6px 0 0;">
+      <div id="receiptLogoAdjustments" class="receipt-logo-adjustments">
+        <div class="receipt-logo-field">
+          <div class="receipt-logo-field-label">
+            <span>Size</span>
+            <span id="receiptLogoWidthValue">50%</span>
+          </div>
+          <input type="range" id="receiptLogoWidthSlider" min="20" max="100" step="5" value="50">
+        </div>
+        <div class="receipt-logo-field">
+          <div class="receipt-logo-field-label">
+            <span>Darkness</span>
+            <span id="receiptLogoDarknessValue">128</span>
+          </div>
+          <input type="range" id="receiptLogoDarknessSlider" min="50" max="210" step="5" value="128">
+        </div>
+        <div class="receipt-logo-field">
+          <div class="receipt-logo-field-label"><span>Style</span></div>
+          <select id="receiptLogoModeSelect" class="receipt-logo-size-select">
+            <option value="dither">Photo Dither</option>
+            <option value="crisp">Crisp B&amp;W</option>
+          </select>
+        </div>
+        <div class="receipt-logo-field">
+          <div class="receipt-logo-field-label"><span>Alignment</span></div>
+          <select id="receiptLogoAlignSelect" class="receipt-logo-size-select">
+            <option value="center">Center</option>
+            <option value="left">Left</option>
+            <option value="right">Right</option>
+          </select>
+        </div>
+      </div>
+      <div id="receiptLogoMetaText" class="printer-helper-note" style="margin: 8px 0 0;">
         Thermal B&amp;W preview (auto-fitted to 58mm / 80mm paper).
       </div>
     </div>
@@ -3441,11 +3495,7 @@ body:not(.admin-mode) #adminReportModal .stat-item.breakdown {
       <div id="wifiMixedContentWarning" class="printer-warning-box">
         <strong>Using WiFi Printer from HTTPS:</strong> Browsers block local <code>http://</code> ESP32 requests by default on HTTPS. To print over WiFi:
         <br>1) Click the site icon left of the URL → <strong>Site settings</strong> → set <strong>Insecure content</strong> to <strong>Allow</strong>, then click <strong>Auto Connect</strong>.
-        <br>2) Or download and open the <strong>Standalone HTML</strong> file directly on your POS device.
-        <br>3) Or switch to <strong>Bluetooth (Direct BLE)</strong> (works over HTTPS with no browser settings).
-        <div style="margin-top: 8px;">
-          <button type="button" id="downloadStandalonePosBtn" class="printer-action-btn printer-btn-neutral" style="padding: 7px 12px; font-size: 0.78rem;">⬇️ Download Standalone POS (.html)</button>
-        </div>
+        <br>2) Or switch to <strong>Bluetooth (Direct BLE)</strong> (works over HTTPS with no browser settings).
       </div>
 
       <div id="esp32FwUpgradeNote" class="printer-warning-box" style="background:#eff6ff; border-color:#93c5fd; border-left-color:#2563eb; color:#1e40af;">
@@ -3511,8 +3561,7 @@ body:not(.admin-mode) #adminReportModal .stat-item.breakdown {
       <button type="button" id="testOpenDrawerBtn" class="printer-action-btn printer-btn-neutral">💰 Open Cash Drawer</button>
     </div>
 
-    <div class="modal-buttons" style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
-      <button type="button" id="printerDownloadStandaloneBtn" class="printer-action-btn printer-btn-neutral" style="padding: 9px 14px; font-size: 0.82rem;">⬇️ Save Standalone HTML</button>
+    <div class="modal-buttons">
       <button type="button" id="closePrinterModalBtn" class="modal-btn modal-btn-secondary">Close</button>
     </div>
   </div>
@@ -8451,7 +8500,7 @@ function updatePrinterStatusUI() {
       isMixed ? '⚠️' : '⚪',
       'Not Connected',
       isMixed
-        ? `Target: ${ESP32_PRINTER_URL} (Allow "Insecure content" in site settings, or use Standalone HTML / Bluetooth)`
+        ? `Target: ${ESP32_PRINTER_URL} (Allow "Insecure content" in site settings, or use Bluetooth)`
         : `ESP32 Bridge target: ${ESP32_PRINTER_URL}`,
       isMixed ? '#f97316' : '#64748b'
     );
@@ -8551,7 +8600,7 @@ async function connectWifiPrinter() {
       ? `Printer bridge timed out at ${ESP32_PRINTER_URL}`
       : (err?.message || 'Could not reach printer bridge');
     if (isBlockedMixedContentEsp32Url(ESP32_PRINTER_URL) && err?.name !== 'AbortError' && /failed to fetch|networkerror|load failed/i.test(friendlyMsg)) {
-      friendlyMsg = `Browser blocked HTTP request to ${ESP32_PRINTER_URL} from HTTPS. Enable "Insecure content: Allow" in browser Site Settings, open the Standalone HTML locally, or use Bluetooth.`;
+      friendlyMsg = `Browser blocked HTTP request to ${ESP32_PRINTER_URL} from HTTPS. Enable "Insecure content: Allow" in browser Site Settings or use Bluetooth.`;
     }
     setPrinterModalStatus('❌', 'Connection Failed', friendlyMsg, '#ef4444');
     throw new Error(friendlyMsg);
@@ -9197,8 +9246,20 @@ async function openCashDrawer() {
 // ---- Receipt Logo Upload & ESC/POS Thermal Raster Engine ----
 const RECEIPT_LOGO_DATA_KEY = 'pos_receipt_logo_data_url';
 const RECEIPT_LOGO_ENABLED_KEY = 'pos_receipt_logo_enabled';
-const RECEIPT_LOGO_SIZE_KEY = 'pos_receipt_logo_size';
+const RECEIPT_LOGO_WIDTH_KEY = 'pos_receipt_logo_width_pct';
+const RECEIPT_LOGO_DARKNESS_KEY = 'pos_receipt_logo_darkness';
+const RECEIPT_LOGO_MODE_KEY = 'pos_receipt_logo_mode';
+const RECEIPT_LOGO_ALIGN_KEY = 'pos_receipt_logo_align';
 let receiptLogoRasterCache = null;
+
+function getReceiptLogoSettings() {
+  const widthPct = Math.min(100, Math.max(20, parseInt(localStorage.getItem(RECEIPT_LOGO_WIDTH_KEY) || '50', 10) || 50));
+  const darkness = Math.min(210, Math.max(50, parseInt(localStorage.getItem(RECEIPT_LOGO_DARKNESS_KEY) || '128', 10) || 128));
+  const mode = localStorage.getItem(RECEIPT_LOGO_MODE_KEY) === 'crisp' ? 'crisp' : 'dither';
+  const rawAlign = localStorage.getItem(RECEIPT_LOGO_ALIGN_KEY);
+  const align = (rawAlign === 'left' || rawAlign === 'right') ? rawAlign : 'center';
+  return { widthPct, darkness, mode, align };
+}
 
 function loadReceiptLogoImage(src) {
   return new Promise((resolve, reject) => {
@@ -9209,15 +9270,12 @@ function loadReceiptLogoImage(src) {
   });
 }
 
-async function rasterizeLogoForThermal(dataUrl, paperSize = '58', sizePreset = 'medium') {
+async function rasterizeLogoForThermal(dataUrl, paperSize = '58', settings = getReceiptLogoSettings()) {
   const img = await loadReceiptLogoImage(dataUrl);
   const maxDots = paperSize === '80' ? 576 : 384;
-  const presetWidths = paperSize === '80'
-    ? { small: 160, medium: 240, large: 344 }
-    : { small: 128, medium: 184, large: 256 };
-  const maxHeight = paperSize === '80' ? 130 : 110;
-  let targetW = Math.min(maxDots, presetWidths[sizePreset] || presetWidths.medium);
-  targetW = Math.max(8, Math.floor(targetW / 8) * 8);
+  const maxHeight = paperSize === '80' ? 160 : 140;
+  let targetW = Math.round((maxDots * settings.widthPct) / 100);
+  targetW = Math.min(maxDots, Math.max(48, Math.floor(targetW / 8) * 8));
 
   const rawW = Math.max(1, img.naturalWidth || img.width);
   const rawH = Math.max(1, img.naturalHeight || img.height);
@@ -9270,10 +9328,13 @@ async function rasterizeLogoForThermal(dataUrl, paperSize = '58', sizePreset = '
   const imgData = ctx.getImageData(0, 0, outW, outH);
   const px = imgData.data;
   const gray = new Float32Array(outW * outH);
+  const threshold = settings.darkness;
+  const useDither = settings.mode !== 'crisp';
+
   for (let i = 0; i < outW * outH; i++) {
     const idx = i * 4;
     const lum = 0.299 * px[idx] + 0.587 * px[idx + 1] + 0.114 * px[idx + 2];
-    gray[i] = lum < 30 ? 0 : (lum > 225 ? 255 : lum);
+    gray[i] = lum < 25 ? 0 : (lum > 235 ? 255 : lum);
   }
 
   const widthBytes = outW >> 3;
@@ -9284,16 +9345,17 @@ async function rasterizeLogoForThermal(dataUrl, paperSize = '58', sizePreset = '
     for (let x = 0; x < outW; x++) {
       const i = y * outW + x;
       const oldVal = gray[i];
-      const newVal = oldVal < 128 ? 0 : 255;
-      const err = oldVal - newVal;
-      gray[i] = newVal;
-
-      if (x + 1 < outW) gray[i + 1] += err * (7 / 16);
-      if (y + 1 < outH) {
-        if (x > 0) gray[i + outW - 1] += err * (3 / 16);
-        gray[i + outW] += err * (5 / 16);
-        if (x + 1 < outW) gray[i + outW + 1] += err * (1 / 16);
+      const newVal = oldVal < threshold ? 0 : 255;
+      if (useDither) {
+        const err = oldVal - newVal;
+        if (x + 1 < outW) gray[i + 1] += err * (7 / 16);
+        if (y + 1 < outH) {
+          if (x > 0) gray[i + outW - 1] += err * (3 / 16);
+          gray[i + outW] += err * (5 / 16);
+          if (x + 1 < outW) gray[i + outW + 1] += err * (1 / 16);
+        }
       }
+      gray[i] = newVal;
 
       const pIdx = i * 4;
       px[pIdx] = newVal;
@@ -9320,16 +9382,17 @@ async function rasterizeLogoForThermal(dataUrl, paperSize = '58', sizePreset = '
   }
   const trimmedH = Math.max(1, lastInkRow - firstInkRow + 1);
 
+  const alignByte = settings.align === 'left' ? 0x00 : (settings.align === 'right' ? 0x02 : 0x01);
   const xL = widthBytes & 0xFF;
   const xH = (widthBytes >> 8) & 0xFF;
   const yL = trimmedH & 0xFF;
   const yH = (trimmedH >> 8) & 0xFF;
-  const commands = [0x1B, 0x61, 0x01, 0x1D, 0x76, 0x30, 0x00, xL, xH, yL, yH];
+  const commands = [0x1B, 0x61, alignByte, 0x1D, 0x76, 0x30, 0x00, xL, xH, yL, yH];
   for (let r = firstInkRow; r <= lastInkRow; r++) {
     const rb = monoRows[r].bytes;
     for (let b = 0; b < rb.length; b++) commands.push(rb[b]);
   }
-  commands.push(0x0A);
+  commands.push(0x0A, 0x1B, 0x61, 0x01);
 
   ctx.putImageData(imgData, 0, 0);
   const trimmedPreviewData = ctx.getImageData(0, firstInkRow, outW, trimmedH);
@@ -9341,13 +9404,13 @@ async function buildReceiptLogoEscPosCommands(paperSize = '58') {
   const enabled = localStorage.getItem(RECEIPT_LOGO_ENABLED_KEY) !== 'false';
   const dataUrl = localStorage.getItem(RECEIPT_LOGO_DATA_KEY) || '';
   if (!enabled || !dataUrl) return [];
-  const sizePreset = localStorage.getItem(RECEIPT_LOGO_SIZE_KEY) || 'medium';
-  const cacheKey = `${paperSize}|${sizePreset}|${dataUrl.length}|${dataUrl.slice(0, 48)}|${dataUrl.slice(-32)}`;
+  const settings = getReceiptLogoSettings();
+  const cacheKey = `${paperSize}|${settings.widthPct}|${settings.darkness}|${settings.mode}|${settings.align}|${dataUrl.length}|${dataUrl.slice(0, 48)}|${dataUrl.slice(-32)}`;
   if (receiptLogoRasterCache && receiptLogoRasterCache.key === cacheKey) {
     return receiptLogoRasterCache.commands;
   }
   try {
-    const raster = await rasterizeLogoForThermal(dataUrl, paperSize, sizePreset);
+    const raster = await rasterizeLogoForThermal(dataUrl, paperSize, settings);
     receiptLogoRasterCache = { key: cacheKey, ...raster };
     return raster.commands;
   } catch (err) {
@@ -9358,19 +9421,33 @@ async function buildReceiptLogoEscPosCommands(paperSize = '58') {
 
 async function refreshReceiptLogoPreview() {
   const canvas = document.getElementById('receiptLogoPreviewCanvas');
+  const previewWrap = canvas?.parentElement;
   const emptyText = document.getElementById('receiptLogoEmptyText');
   const removeBtn = document.getElementById('removeReceiptLogoBtn');
   const toggleEl = document.getElementById('receiptLogoEnabledToggle');
-  const sizeEl = document.getElementById('receiptLogoSizeSelect');
+  const widthSlider = document.getElementById('receiptLogoWidthSlider');
+  const widthValEl = document.getElementById('receiptLogoWidthValue');
+  const darknessSlider = document.getElementById('receiptLogoDarknessSlider');
+  const darknessValEl = document.getElementById('receiptLogoDarknessValue');
+  const modeSelect = document.getElementById('receiptLogoModeSelect');
+  const alignSelect = document.getElementById('receiptLogoAlignSelect');
   const metaEl = document.getElementById('receiptLogoMetaText');
 
   const dataUrl = localStorage.getItem(RECEIPT_LOGO_DATA_KEY) || '';
   const enabled = localStorage.getItem(RECEIPT_LOGO_ENABLED_KEY) !== 'false';
-  const sizePreset = localStorage.getItem(RECEIPT_LOGO_SIZE_KEY) || 'medium';
+  const settings = getReceiptLogoSettings();
   const paperSize = document.getElementById('paperSizeSelectModal')?.value || localStorage.getItem('printerPaperSize') || '58';
 
   if (toggleEl) toggleEl.checked = enabled;
-  if (sizeEl) sizeEl.value = sizePreset;
+  if (widthSlider) widthSlider.value = String(settings.widthPct);
+  if (widthValEl) widthValEl.textContent = `${settings.widthPct}%`;
+  if (darknessSlider) darknessSlider.value = String(settings.darkness);
+  if (darknessValEl) darknessValEl.textContent = String(settings.darkness);
+  if (modeSelect) modeSelect.value = settings.mode;
+  if (alignSelect) alignSelect.value = settings.align;
+  if (previewWrap) {
+    previewWrap.style.justifyContent = settings.align === 'left' ? 'flex-start' : (settings.align === 'right' ? 'flex-end' : 'center');
+  }
 
   if (!dataUrl) {
     if (canvas) canvas.style.display = 'none';
@@ -9382,9 +9459,10 @@ async function refreshReceiptLogoPreview() {
 
   if (removeBtn) removeBtn.style.display = 'inline-flex';
   try {
-    const raster = await rasterizeLogoForThermal(dataUrl, paperSize, sizePreset);
-    const cacheKey = `${paperSize}|${sizePreset}|${dataUrl.length}|${dataUrl.slice(0, 48)}|${dataUrl.slice(-32)}`;
+    const raster = await rasterizeLogoForThermal(dataUrl, paperSize, settings);
+    const cacheKey = `${paperSize}|${settings.widthPct}|${settings.darkness}|${settings.mode}|${settings.align}|${dataUrl.length}|${dataUrl.slice(0, 48)}|${dataUrl.slice(-32)}`;
     receiptLogoRasterCache = { key: cacheKey, ...raster };
+    if (widthValEl) widthValEl.textContent = `${settings.widthPct}% (${raster.width}px)`;
     if (canvas) {
       canvas.width = raster.width;
       canvas.height = raster.height;
@@ -21823,8 +21901,23 @@ document.getElementById('receiptLogoEnabledToggle')?.addEventListener('change', 
   localStorage.setItem(RECEIPT_LOGO_ENABLED_KEY, e.target.checked ? 'true' : 'false');
   refreshReceiptLogoPreview();
 });
-document.getElementById('receiptLogoSizeSelect')?.addEventListener('change', (e) => {
-  localStorage.setItem(RECEIPT_LOGO_SIZE_KEY, e.target.value);
+document.getElementById('receiptLogoWidthSlider')?.addEventListener('input', (e) => {
+  localStorage.setItem(RECEIPT_LOGO_WIDTH_KEY, e.target.value);
+  receiptLogoRasterCache = null;
+  refreshReceiptLogoPreview();
+});
+document.getElementById('receiptLogoDarknessSlider')?.addEventListener('input', (e) => {
+  localStorage.setItem(RECEIPT_LOGO_DARKNESS_KEY, e.target.value);
+  receiptLogoRasterCache = null;
+  refreshReceiptLogoPreview();
+});
+document.getElementById('receiptLogoModeSelect')?.addEventListener('change', (e) => {
+  localStorage.setItem(RECEIPT_LOGO_MODE_KEY, e.target.value);
+  receiptLogoRasterCache = null;
+  refreshReceiptLogoPreview();
+});
+document.getElementById('receiptLogoAlignSelect')?.addEventListener('change', (e) => {
+  localStorage.setItem(RECEIPT_LOGO_ALIGN_KEY, e.target.value);
   receiptLogoRasterCache = null;
   refreshReceiptLogoPreview();
 });
@@ -21867,49 +21960,6 @@ document.getElementById('disconnectBtPrinterBtn')?.addEventListener('click', han
 // Quick tools
 document.getElementById('testPrintBtn')?.addEventListener('click', printTestSlip);
 document.getElementById('testOpenDrawerBtn')?.addEventListener('click', openCashDrawer);
-
-async function downloadStandaloneHtml() {
-  if (window.location.protocol === 'file:') {
-    await showAlertModal('Already Standalone', 'You are already running the standalone HTML file locally.');
-    return;
-  }
-  try {
-    let sourceHtml = '';
-    try {
-      const staticRes = await fetch('/UL-Perfumerie-POS-Standalone.html', { cache: 'no-store' });
-      if (staticRes.ok) {
-        const text = await staticRes.text();
-        if (text.includes('printerModeWifiBtn')) sourceHtml = text;
-      }
-    } catch (e) {}
-
-    if (!sourceHtml) {
-      const res = await fetch(window.location.pathname || '/', { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      sourceHtml = await res.text();
-      sourceHtml = sourceHtml.replace(/\s*<script[^>]+src="\/@vite\/client"[^>]*><\/script>\s*/gi, '\n');
-    }
-
-    const blob = new Blob([sourceHtml], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'UL-Perfumerie-POS-Standalone.html';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  } catch (err) {
-    await showAlertModal('Download Failed', err?.message || 'Could not export standalone HTML file.');
-  }
-}
-
-document.getElementById('downloadStandalonePosBtn')?.addEventListener('click', downloadStandaloneHtml);
-document.getElementById('printerDownloadStandaloneBtn')?.addEventListener('click', downloadStandaloneHtml);
-document.getElementById('sideDownloadStandaloneBtn')?.addEventListener('click', () => {
-  if (typeof closeSideMenu === 'function') closeSideMenu();
-  downloadStandaloneHtml();
-});
 
 // Initialize on load
 const savedPaperSize = localStorage.getItem('printerPaperSize') || '58';

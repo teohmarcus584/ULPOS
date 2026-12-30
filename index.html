@@ -5,9 +5,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=yes, viewport-fit=cover">
   <title>UL Perfumerie POS</title>
-  <meta name="description" content="Point of sale system with smart sync, loyalty points, GPS store auto-detection, and dual-mode WiFi ESP32 and Bluetooth thermal printer support." />
+  <meta name="description" content="Point of sale system with smart sync, loyalty points, and dual-mode WiFi ESP32 and Bluetooth thermal printer support." />
   <meta property="og:title" content="UL Perfumerie POS" />
-  <meta property="og:description" content="Point of sale system with smart sync, loyalty points, GPS store auto-detection, and dual-mode WiFi ESP32 and Bluetooth thermal printer support." />
+  <meta property="og:description" content="Point of sale system with smart sync, loyalty points, and dual-mode WiFi ESP32 and Bluetooth thermal printer support." />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <style>
@@ -3232,17 +3232,11 @@ body:not(.admin-mode) #adminReportModal .stat-item.breakdown {
 <div id="storeSelectModal" class="modal-overlay" style="display: flex;">
   <div class="modal-container" style="max-width: 400px;">
     <img src="https://i.imgur.com/HTHfWnm.jpeg" alt="Select Store" style="width: 100%; border-radius: 20px; margin-bottom: 20px;">
-    <div class="store-display-text" style="font-size: 1.4rem; font-weight: 600; margin: 16px 0 8px; padding: 12px; background: #f1f5f9; border-radius: 60px; text-align: center;">
+    <div class="store-display-text" style="font-size: 1.4rem; font-weight: 600; margin: 16px 0; padding: 12px; background: #f1f5f9; border-radius: 60px; text-align: center;">
       <span id="selectedStoreDisplay">📍 Loading location...</span>
     </div>
-    <div id="locationDiagnosticMsg" style="font-size: 0.85rem; color: #64748b; text-align: center; margin-bottom: 12px; min-height: 1.2em;">Detecting nearest store via GPS...</div>
     <input type="hidden" id="initialStoreValue" value="">
-    <div id="manualStoreFallback" style="display: none; margin-top: 12px; padding: 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px;">
-      <label for="manualStoreSelect" style="display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 8px; text-align: left;">Select Store Manually:</label>
-      <select id="manualStoreSelect" style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 0.95rem; background: #ffffff; color: #0f172a; margin-bottom: 10px;"></select>
-      <button id="manualProceedBtn" class="modal-btn modal-btn-primary" style="width: 100%; margin: 0;">Continue to Login →</button>
-    </div>
-    <button id="retryLocationBtn" class="modal-btn modal-btn-secondary" style="margin-top: 12px; display: none; width: 100%;">⟳ Retry Location</button>
+    <button id="retryLocationBtn" class="modal-btn modal-btn-secondary" style="margin-top: 16px; display: none;">⟳ Retry Location</button>
   </div>
 </div>
 
@@ -4323,35 +4317,6 @@ let pendingSettlementDate = null;
 let pendingSettlementStore = null;
 // ✅ ADD THIS LINE HERE - Declare stores BEFORE fetchStores
 let stores = [];
-const DEFAULT_STORES = [
-  {
-    store_id: 'queens',
-    name: 'Queens',
-    address: 'Queensbay Mall, Penang',
-    latitude: 5.3333,
-    longitude: 100.3067,
-    is_active: true,
-    prefix: 'QUE01'
-  },
-  {
-    store_id: 'sunshine',
-    name: 'Sunshine',
-    address: 'Sunshine Square, Bayan Baru, Penang',
-    latitude: 5.3249,
-    longitude: 100.2816,
-    is_active: true,
-    prefix: 'SUN01'
-  },
-  {
-    store_id: 'gurney_paragon',
-    name: 'Gurney Paragon',
-    address: 'Gurney Paragon Mall, Penang',
-    latitude: 5.4368,
-    longitude: 100.3111,
-    is_active: true,
-    prefix: 'GUR01'
-  }
-];
 let storeIdToName = {};
 let storeNameToId = {};
 let storeFilterActive = true; // Default: ON (show only store-specific products)
@@ -5004,151 +4969,32 @@ Object.defineProperty(window, 'selectedCustomer', {
   configurable: true
 });
 window._selectedCustomer = null;
-// Two-stage geolocation helper (high accuracy -> low accuracy fallback)
-window.lastGpsResult = null;
-window.autoSelectCompleted = false;
-window.pendingGpsDetectionPromise = null;
-
-function formatGeolocationError(err) {
-  if (!err) return 'Unable to determine location.';
-  if (err.reason) return err.reason;
-  switch (err.code) {
-    case 1:
-      return 'Location permission denied. Allow location access in browser/site settings.';
-    case 2:
-      return 'Location signal unavailable. Check device GPS / Wi-Fi location services.';
-    case 3:
-      return 'Location request timed out. Try moving near a window or select store manually.';
-    default:
-      return err.message || 'Location detection failed.';
-  }
-}
-
-async function getCurrentPositionWithFallback() {
-  if (typeof window !== 'undefined' && window.isSecureContext === false) {
-    return {
-      ok: false,
-      code: 1,
-      message: 'Geolocation requires a secure HTTPS connection.',
-      reason: 'Geolocation requires HTTPS.'
-    };
-  }
-  if (!navigator.geolocation) {
-    return {
-      ok: false,
-      code: 2,
-      message: 'Geolocation is not supported by this browser.',
-      reason: 'Geolocation is not supported by your browser.'
-    };
-  }
-
-  try {
-    if (navigator.permissions && navigator.permissions.query) {
-      const perm = await navigator.permissions.query({ name: 'geolocation' });
-      if (perm && perm.state === 'denied') {
-        return {
-          ok: false,
-          code: 1,
-          message: 'Permission denied',
-          reason: 'Location permission is blocked. Allow location access in your browser settings.'
-        };
-      }
-    }
-  } catch (permErr) {
-    // Permissions API not supported or restricted; proceed directly to getCurrentPosition
-  }
-
-  const requestPos = (options) =>
-    new Promise((resolve, reject) => {
-      navigator.geolocation.getCurrentPosition(resolve, reject, options);
-    });
-
-  try {
-    const pos = await requestPos({
-      enableHighAccuracy: true,
-      timeout: 8000,
-      maximumAge: 60000
-    });
-    return { ok: true, position: pos, accuracyMode: 'high' };
-  } catch (highErr) {
-    // If permission was explicitly denied, do not retry coarse mode
-    if (highErr && highErr.code === 1) {
-      return {
-        ok: false,
-        code: highErr.code,
-        message: highErr.message,
-        reason: formatGeolocationError(highErr)
-      };
-    }
-    console.warn('High-accuracy GPS failed, falling back to standard location:', highErr?.message || highErr);
-    try {
-      const fallbackPos = await requestPos({
-        enableHighAccuracy: false,
-        timeout: 10000,
-        maximumAge: 300000
-      });
-      return { ok: true, position: fallbackPos, accuracyMode: 'standard' };
-    } catch (lowErr) {
-      return {
-        ok: false,
-        code: lowErr?.code || highErr?.code || 0,
-        message: lowErr?.message || highErr?.message || 'Location error',
-        reason: formatGeolocationError(lowErr || highErr)
-      };
-    }
-  }
-}
-
-// Auto-select store on load (deferred until top-level script constants/lets are initialized)
-async function autoSelectOnLoad() {
+// Auto-select store on load
+(async function autoSelectOnLoad() {
   loadAndCacheEmployees().catch(console.warn);
   preloadAllStoresData();
   const storeDisplaySpan = document.getElementById('selectedStoreDisplay');
   const storeValueHidden = document.getElementById('initialStoreValue');
   const retryBtn = document.getElementById('retryLocationBtn');
-  const diagnosticMsg = document.getElementById('locationDiagnosticMsg');
-  const manualFallbackDiv = document.getElementById('manualStoreFallback');
-  const manualStoreSelect = document.getElementById('manualStoreSelect');
-  const manualProceedBtn = document.getElementById('manualProceedBtn');
-
+  
   if (!storeDisplaySpan || !storeValueHidden) return;
 
-  let storesList = await fetchStores(true);
-  let storeNames = {};
-
-  function syncStoreHelpers(list) {
-    storeNames = {};
-    list.forEach(s => {
-      storeNames[s.store_id] = s.name;
-    });
-    populateStoreDropdowns();
-    if (manualStoreSelect) {
-      const prevVal = manualStoreSelect.value;
-      manualStoreSelect.innerHTML = '';
-      list.forEach(s => {
-        const opt = document.createElement('option');
-        opt.value = s.store_id;
-        opt.textContent = `${getStoreEmoji(s.store_id)} ${s.name}`;
-        manualStoreSelect.appendChild(opt);
-      });
-      if (prevVal && list.some(s => s.store_id === prevVal)) {
-        manualStoreSelect.value = prevVal;
-      }
-    }
-  }
-
-  syncStoreHelpers(storesList);
+  // ✅ Get dynamic store names from Supabase
+  const storesList = await fetchStores();
+  const storeNames = {};
+  storesList.forEach(s => {
+    storeNames[s.store_id] = s.name;
+  });
 
   async function proceedToLogin(storeId) {
-    if (loginInProgress || !storeId) return;
+    if (loginInProgress) return;
     loginInProgress = true;
-    window.autoSelectCompleted = true;
 
     if (window.autoLoginTimeout) clearTimeout(window.autoLoginTimeout);
 
     initialStore = storeId;
     currentStore = storeId;
-    if (storeSelect) storeSelect.value = storeId;
+    storeSelect.value = storeId;
     document.getElementById('storeSelectModal').style.display = 'none';
 
     document.getElementById('loginModal').style.display = 'flex';
@@ -5199,71 +5045,45 @@ async function autoSelectOnLoad() {
     }
   }
 
-  if (manualProceedBtn && manualStoreSelect) {
-    manualProceedBtn.onclick = () => {
-      const chosen = manualStoreSelect.value || (storesList[0] && storesList[0].store_id);
-      if (chosen) {
-        storeValueHidden.value = chosen;
-        proceedToLogin(chosen);
-      }
-    };
+  // ✅ FIXED: Use autoSelectStoreByLocationDynamic instead of autoSelectStoreByLocation
+  const closest = await autoSelectStoreByLocationDynamic();
+  if (closest && storeNames[closest]) {
+    storeDisplaySpan.innerText = storeNames[closest];
+    storeValueHidden.value = closest;
+    setTimeout(() => proceedToLogin(closest), 2000);
+  } else if (storesList.length > 0) {
+    // ✅ If GPS fails, use the first available store
+    const firstStore = storesList[0];
+    storeDisplaySpan.innerText = firstStore.name;
+    storeValueHidden.value = firstStore.store_id;
+    setTimeout(() => proceedToLogin(firstStore.store_id), 2000);
+  } else {
+    storeDisplaySpan.innerText = '❌ Could not detect location. Please allow GPS and retry.';
+    if (retryBtn) retryBtn.style.display = 'inline-block';
   }
-
-  async function runStoreDetection(forceStoreRefresh = false) {
-    if (forceStoreRefresh || storesList.length === 0) {
-      storesList = await fetchStores(true);
-      syncStoreHelpers(storesList);
-    }
-
-    storeDisplaySpan.innerText = '📍 Loading location...';
-    if (diagnosticMsg) diagnosticMsg.textContent = 'Detecting nearest store via GPS...';
-    if (retryBtn) retryBtn.style.display = 'none';
-    if (manualFallbackDiv) manualFallbackDiv.style.display = 'none';
-
-    const closest = await autoSelectStoreByLocationDynamic();
-    const gpsInfo = window.lastGpsResult || {};
-
-    if (closest && storeNames[closest]) {
-      window.autoSelectCompleted = true;
-      storeDisplaySpan.innerText = `${getStoreEmoji(closest)} ${storeNames[closest]}`;
-      storeValueHidden.value = closest;
-      if (diagnosticMsg) {
-        const distText = Number.isFinite(gpsInfo.distanceKm)
-          ? `GPS matched (${gpsInfo.distanceKm.toFixed(1)} km away)`
-          : 'GPS matched';
-        diagnosticMsg.textContent = distText;
-      }
-      window.autoLoginTimeout = setTimeout(() => proceedToLogin(closest), 1500);
-      return;
-    }
-
-    window.autoSelectCompleted = true;
-    storeDisplaySpan.innerText = '⚠️ GPS Location Unavailable';
-    if (diagnosticMsg) {
-      diagnosticMsg.textContent = gpsInfo.reason || 'Could not detect GPS location. Retry or select store below.';
-    }
-    if (manualFallbackDiv && storesList.length > 0) {
-      manualFallbackDiv.style.display = 'block';
-    }
-    if (retryBtn) {
-      retryBtn.style.display = 'inline-block';
-    }
-  }
-
-  await runStoreDetection(false);
 
   if (retryBtn) {
     retryBtn.onclick = async () => {
-      await runStoreDetection(true);
+      storeDisplaySpan.innerText = '📍 Loading location...';
+      retryBtn.style.display = 'none';
+      // ✅ FIXED: Use autoSelectStoreByLocationDynamic here too
+      const newClosest = await autoSelectStoreByLocationDynamic();
+      if (newClosest && storeNames[newClosest]) {
+        storeDisplaySpan.innerText = storeNames[newClosest];
+        storeValueHidden.value = newClosest;
+        setTimeout(() => proceedToLogin(newClosest), 2000);
+      } else if (storesList.length > 0) {
+        const firstStore = storesList[0];
+        storeDisplaySpan.innerText = firstStore.name;
+        storeValueHidden.value = firstStore.store_id;
+        setTimeout(() => proceedToLogin(firstStore.store_id), 2000);
+      } else {
+        storeDisplaySpan.innerText = '❌ Still failed. Please check GPS.';
+        retryBtn.style.display = 'inline-block';
+      }
     };
   }
-}
-
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', autoSelectOnLoad);
-} else {
-  autoSelectOnLoad();
-}
+})();
 
 // ==================== PRODUCTS ====================
 
@@ -20497,86 +20317,63 @@ document.getElementById('sideChangePinBtn').addEventListener('click', wrapMenuAc
 
 
 
-function slugifyStoreId(name) {
-  return String(name || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-}
-
-function toFiniteCoord(val) {
-  if (val === null || val === undefined || val === '') return null;
-  const n = typeof val === 'number' ? val : parseFloat(val);
-  return Number.isFinite(n) ? n : null;
-}
-
-function normalizeStoreRecord(raw) {
-  const derivedId = raw.store_id || slugifyStoreId(raw.name) || String(raw.id || '');
-  const fallbackMatch = DEFAULT_STORES.find(
-    d => d.store_id === derivedId || d.name.toLowerCase() === String(raw.name || '').trim().toLowerCase()
-  );
-  const lat = toFiniteCoord(raw.latitude !== undefined ? raw.latitude : raw.lat);
-  const lng = toFiniteCoord(raw.longitude !== undefined ? raw.longitude : raw.lng);
-  let prefix = raw.prefix;
-  if (!prefix && derivedId) {
-    const base = derivedId.substring(0, 3).toUpperCase();
-    const hash = derivedId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-    const num = String(hash % 90 + 10).padStart(2, '0');
-    prefix = `${base}${num}`;
-  }
-  return {
-    ...raw,
-    store_id: derivedId,
-    name: raw.name || (fallbackMatch ? fallbackMatch.name : derivedId),
-    address: raw.address || (fallbackMatch ? fallbackMatch.address : ''),
-    latitude: lat !== null ? lat : (fallbackMatch ? fallbackMatch.latitude : null),
-    longitude: lng !== null ? lng : (fallbackMatch ? fallbackMatch.longitude : null),
-    is_active: raw.is_active !== false,
-    prefix: prefix || (fallbackMatch ? fallbackMatch.prefix : 'STR01')
-  };
-}
-
 async function fetchStores(forceRefresh = false) {
   try {
     const cached = localStorage.getItem('cachedStores');
     if (cached && !forceRefresh) {
       const { timestamp, data } = JSON.parse(cached);
-      if (Date.now() - timestamp < 60000 && Array.isArray(data) && data.length > 0) {
-        stores = data.map(normalizeStoreRecord);
+      if (Date.now() - timestamp < 60000) { // 1 minute cache
+        stores = data;
         updateStoreMaps();
         return stores;
       }
     }
-
+    
     const { data, error } = await supabase
       .from('stores')
       .select('*')
       .eq('is_active', true)
       .order('name');
-
+    
     if (error) throw error;
-
-    const normalized = Array.isArray(data) && data.length > 0
-      ? data.map(normalizeStoreRecord)
-      : DEFAULT_STORES.map(normalizeStoreRecord);
-
-    stores = normalized;
-
-    if (stores.length > 0) {
-      localStorage.setItem('cachedStores', JSON.stringify({
-        timestamp: Date.now(),
-        data: stores
-      }));
+    
+    // ✅ Ensure stores is an array
+    stores = data || [];
+    
+    // ✅ Generate prefixes for stores that don't have them
+    let needsUpdate = false;
+    for (const store of stores) {
+      if (!store.prefix) {
+        const base = store.store_id.substring(0, 3).toUpperCase();
+        const hash = store.store_id.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+        const num = String(hash % 90 + 10).padStart(2, '0');
+        store.prefix = `${base}${num}`;
+        needsUpdate = true;
+      }
     }
-
+    
+    // If we generated prefixes, update them in the database
+    if (needsUpdate) {
+      for (const store of stores) {
+        if (store.prefix) {
+          await supabase
+            .from('stores')
+            .update({ prefix: store.prefix })
+            .eq('store_id', store.store_id);
+        }
+      }
+    }
+    
+    localStorage.setItem('cachedStores', JSON.stringify({
+      timestamp: Date.now(),
+      data: stores
+    }));
+    
     updateStoreMaps();
     return stores;
   } catch (err) {
-    console.warn('Error fetching stores from Supabase, using default stores:', err);
-    stores = DEFAULT_STORES.map(normalizeStoreRecord);
-    updateStoreMaps();
-    return stores;
+    console.error('Error fetching stores:', err);
+    return [];
   }
 }
 
@@ -21065,7 +20862,15 @@ async function addStore() {
     };
     
     // ✅ Detect Location Function
-    const detectLocation = async () => {
+    const detectLocation = () => {
+      if (!navigator.geolocation) {
+        locationStatus.style.display = 'flex';
+        locationStatusIcon.textContent = '❌';
+        locationStatusText.textContent = 'Geolocation is not supported by your browser.';
+        locationStatus.style.color = '#ef4444';
+        return;
+      }
+      
       locationStatus.style.display = 'flex';
       locationStatusIcon.textContent = '🔄';
       locationStatusText.textContent = 'Detecting location...';
@@ -21073,45 +20878,68 @@ async function addStore() {
       detectBtn.disabled = true;
       detectBtn.style.opacity = '0.6';
       detectBtn.innerHTML = '⏳ Detecting...';
-
-      const gpsResult = await getCurrentPositionWithFallback();
-      if (gpsResult.ok) {
-        const { latitude, longitude } = gpsResult.position.coords;
-
-        latInput.value = latitude.toFixed(6);
-        lngInput.value = longitude.toFixed(6);
-
-        latInput.style.borderColor = '#10b981';
-        latInput.style.boxShadow = '0 0 0 4px rgba(16,185,129,0.2)';
-        lngInput.style.borderColor = '#10b981';
-        lngInput.style.boxShadow = '0 0 0 4px rgba(16,185,129,0.2)';
-
-        setTimeout(() => {
-          latInput.style.borderColor = '#e2e8f0';
-          latInput.style.boxShadow = 'none';
-          lngInput.style.borderColor = '#e2e8f0';
-          lngInput.style.boxShadow = 'none';
-        }, 2000);
-
-        locationStatusIcon.textContent = '✅';
-        locationStatusText.textContent = `Location detected! ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
-        locationStatus.style.color = '#10b981';
-        detectBtn.disabled = false;
-        detectBtn.style.opacity = '1';
-        detectBtn.innerHTML = '<span style="font-size:1rem;">📍</span> Detect Location';
-
-        setTimeout(() => {
-          locationStatus.style.display = 'none';
-        }, 5000);
-      } else {
-        locationStatus.style.display = 'flex';
-        locationStatusIcon.textContent = '❌';
-        locationStatusText.textContent = gpsResult.reason || 'Could not detect location.';
-        locationStatus.style.color = '#ef4444';
-        detectBtn.disabled = false;
-        detectBtn.style.opacity = '1';
-        detectBtn.innerHTML = '<span style="font-size:1rem;">📍</span> Detect Location';
-      }
+      
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const { latitude, longitude } = position.coords;
+          
+          latInput.value = latitude.toFixed(6);
+          lngInput.value = longitude.toFixed(6);
+          
+          latInput.style.borderColor = '#10b981';
+          latInput.style.boxShadow = '0 0 0 4px rgba(16,185,129,0.2)';
+          lngInput.style.borderColor = '#10b981';
+          lngInput.style.boxShadow = '0 0 0 4px rgba(16,185,129,0.2)';
+          
+          setTimeout(() => {
+            latInput.style.borderColor = '#e2e8f0';
+            latInput.style.boxShadow = 'none';
+            lngInput.style.borderColor = '#e2e8f0';
+            lngInput.style.boxShadow = 'none';
+          }, 2000);
+          
+          locationStatusIcon.textContent = '✅';
+          locationStatusText.textContent = `Location detected! ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
+          locationStatus.style.color = '#10b981';
+          detectBtn.disabled = false;
+          detectBtn.style.opacity = '1';
+          detectBtn.innerHTML = '<span style="font-size:1rem;">📍</span> Detect Location';
+          
+          setTimeout(() => {
+            locationStatus.style.display = 'none';
+          }, 5000);
+        },
+        (error) => {
+          console.error('Location error:', error);
+          let errorMessage = 'Could not detect location. ';
+          switch(error.code) {
+            case error.PERMISSION_DENIED:
+              errorMessage += 'Please allow location access in your browser settings.';
+              break;
+            case error.POSITION_UNAVAILABLE:
+              errorMessage += 'Location information is unavailable.';
+              break;
+            case error.TIMEOUT:
+              errorMessage += 'Location request timed out. Please try again.';
+              break;
+            default:
+              errorMessage += 'Unknown error occurred.';
+          }
+          
+          locationStatus.style.display = 'flex';
+          locationStatusIcon.textContent = '❌';
+          locationStatusText.textContent = errorMessage;
+          locationStatus.style.color = '#ef4444';
+          detectBtn.disabled = false;
+          detectBtn.style.opacity = '1';
+          detectBtn.innerHTML = '<span style="font-size:1rem;">📍</span> Detect Location';
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 0
+        }
+      );
     };
     
     // ✅ Detect Location Button Click
@@ -21480,7 +21308,17 @@ async function editStore(storeId) {
     };
     
     // ✅ Detect Location Function
-    const detectLocation = async () => {
+    const detectLocation = () => {
+      // Check if geolocation is supported
+      if (!navigator.geolocation) {
+        locationStatus.style.display = 'flex';
+        locationStatusIcon.textContent = '❌';
+        locationStatusText.textContent = 'Geolocation is not supported by your browser.';
+        locationStatus.style.color = '#ef4444';
+        return;
+      }
+      
+      // Show status
       locationStatus.style.display = 'flex';
       locationStatusIcon.textContent = '🔄';
       locationStatusText.textContent = 'Detecting location...';
@@ -21488,45 +21326,73 @@ async function editStore(storeId) {
       detectBtn.disabled = true;
       detectBtn.style.opacity = '0.6';
       detectBtn.textContent = '⏳ Detecting...';
-
-      const gpsResult = await getCurrentPositionWithFallback();
-      if (gpsResult.ok) {
-        const { latitude, longitude } = gpsResult.position.coords;
-
-        latInput.value = latitude.toFixed(6);
-        lngInput.value = longitude.toFixed(6);
-
-        latInput.style.borderColor = '#10b981';
-        latInput.style.boxShadow = '0 0 0 4px rgba(16,185,129,0.2)';
-        lngInput.style.borderColor = '#10b981';
-        lngInput.style.boxShadow = '0 0 0 4px rgba(16,185,129,0.2)';
-
-        setTimeout(() => {
-          latInput.style.borderColor = '#e2e8f0';
-          latInput.style.boxShadow = 'none';
-          lngInput.style.borderColor = '#e2e8f0';
-          lngInput.style.boxShadow = 'none';
-        }, 2000);
-
-        locationStatusIcon.textContent = '✅';
-        locationStatusText.textContent = `Location detected! ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
-        locationStatus.style.color = '#10b981';
-        detectBtn.disabled = false;
-        detectBtn.style.opacity = '1';
-        detectBtn.innerHTML = '<span style="font-size:1rem;">📍</span> Detect Location';
-
-        setTimeout(() => {
-          locationStatus.style.display = 'none';
-        }, 5000);
-      } else {
-        locationStatus.style.display = 'flex';
-        locationStatusIcon.textContent = '❌';
-        locationStatusText.textContent = gpsResult.reason || 'Could not detect location.';
-        locationStatus.style.color = '#ef4444';
-        detectBtn.disabled = false;
-        detectBtn.style.opacity = '1';
-        detectBtn.innerHTML = '<span style="font-size:1rem;">📍</span> Detect Location';
-      }
+      
+      // Get current position
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const { latitude, longitude } = position.coords;
+          
+          // Fill in the coordinates
+          latInput.value = latitude.toFixed(6);
+          lngInput.value = longitude.toFixed(6);
+          
+          // Highlight the fields briefly
+          latInput.style.borderColor = '#10b981';
+          latInput.style.boxShadow = '0 0 0 4px rgba(16,185,129,0.2)';
+          lngInput.style.borderColor = '#10b981';
+          lngInput.style.boxShadow = '0 0 0 4px rgba(16,185,129,0.2)';
+          
+          setTimeout(() => {
+            latInput.style.borderColor = '#e2e8f0';
+            latInput.style.boxShadow = 'none';
+            lngInput.style.borderColor = '#e2e8f0';
+            lngInput.style.boxShadow = 'none';
+          }, 2000);
+          
+          // Update status
+          locationStatusIcon.textContent = '✅';
+          locationStatusText.textContent = `Location detected! ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
+          locationStatus.style.color = '#10b981';
+          detectBtn.disabled = false;
+          detectBtn.style.opacity = '1';
+          detectBtn.innerHTML = '<span style="font-size:1rem;">📍</span> Detect Location';
+          
+          // Auto-hide status after 5 seconds
+          setTimeout(() => {
+            locationStatus.style.display = 'none';
+          }, 5000);
+        },
+        (error) => {
+          console.error('Location error:', error);
+          let errorMessage = 'Could not detect location. ';
+          switch(error.code) {
+            case error.PERMISSION_DENIED:
+              errorMessage += 'Please allow location access in your browser settings.';
+              break;
+            case error.POSITION_UNAVAILABLE:
+              errorMessage += 'Location information is unavailable.';
+              break;
+            case error.TIMEOUT:
+              errorMessage += 'Location request timed out. Please try again.';
+              break;
+            default:
+              errorMessage += 'Unknown error occurred.';
+          }
+          
+          locationStatus.style.display = 'flex';
+          locationStatusIcon.textContent = '❌';
+          locationStatusText.textContent = errorMessage;
+          locationStatus.style.color = '#ef4444';
+          detectBtn.disabled = false;
+          detectBtn.style.opacity = '1';
+          detectBtn.innerHTML = '<span style="font-size:1rem;">📍</span> Detect Location';
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 0
+        }
+      );
     };
     
     // ✅ Detect Location Button Click
@@ -21834,72 +21700,41 @@ async function switchStore(storeId) {
 // ============================================================
 
 async function autoSelectStoreByLocationDynamic() {
-  if (window.pendingGpsDetectionPromise) {
-    return window.pendingGpsDetectionPromise;
+  if (!navigator.geolocation) {
+    console.warn("Geolocation not supported");
+    return null;
   }
-
-  window.pendingGpsDetectionPromise = (async () => {
-    try {
-      const storesList = stores.length > 0 ? stores : await fetchStores();
-      if (!storesList || storesList.length === 0) {
-        window.lastGpsResult = {
-          ok: false,
-          closestStore: null,
-          reason: 'No active stores available.'
-        };
-        return null;
-      }
-
-      const gpsResult = await getCurrentPositionWithFallback();
-      if (!gpsResult.ok) {
-        console.warn('Location error:', gpsResult.message || gpsResult.reason);
-        window.lastGpsResult = {
-          ok: false,
-          closestStore: null,
-          code: gpsResult.code,
-          reason: gpsResult.reason
-        };
-        return null;
-      }
-
-      const { latitude, longitude } = gpsResult.position.coords;
-      let closestStore = null;
-      let minDistance = Infinity;
-
-      for (const store of storesList) {
-        const storeLat = toFiniteCoord(store.latitude !== undefined ? store.latitude : store.lat);
-        const storeLng = toFiniteCoord(store.longitude !== undefined ? store.longitude : store.lng);
-        if (storeLat === null || storeLng === null) continue;
-        const dist = getDistanceFromLatLon(latitude, longitude, storeLat, storeLng);
-        if (dist < minDistance) {
-          minDistance = dist;
-          closestStore = store.store_id;
+  
+  // Fetch stores from Supabase
+  const storesList = await fetchStores();
+  
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const { latitude, longitude } = position.coords;
+        let closestStore = null;
+        let minDistance = Infinity;
+        
+        for (const store of storesList) {
+          if (!store.latitude || !store.longitude) continue;
+          const dist = getDistanceFromLatLon(
+            latitude, longitude,
+            store.latitude, store.longitude
+          );
+          if (dist < minDistance) {
+            minDistance = dist;
+            closestStore = store.store_id;
+          }
         }
-      }
-
-      if (!closestStore) {
-        window.lastGpsResult = {
-          ok: false,
-          closestStore: null,
-          reason: 'Active stores do not have GPS coordinates configured.'
-        };
-        return null;
-      }
-
-      window.lastGpsResult = {
-        ok: true,
-        closestStore,
-        distanceKm: minDistance,
-        accuracyMode: gpsResult.accuracyMode,
-        coords: { latitude, longitude }
-      };
-      return closestStore;
-    } finally {
-      window.pendingGpsDetectionPromise = null;
-    }
-  })();
-
-  return window.pendingGpsDetectionPromise;
+        resolve(closestStore);
+      },
+      (error) => {
+        console.warn("Location error:", error.message);
+        resolve(null);
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  });
 }
 
 // ============================================================
@@ -21924,21 +21759,32 @@ function closeStoreManagementModal() {
 // ============================================================
 
 async function initializeStores() {
-  await fetchStores(false);
-
+  // Fetch stores from Supabase
+  await fetchStores(true);
+  
+  // Populate all dropdowns
   populateStoreDropdowns();
+  
+  // ✅ RENDER DYNAMIC STORE CARDS
   renderAllDynamicStoreContent();
-
-  // Keep storeSelect synced with currentStore without racing autoSelectOnLoad's GPS flow
-  const targetStore = currentStore && stores.some(s => s.store_id === currentStore)
-    ? currentStore
-    : (stores[0] ? stores[0].store_id : '');
-  if (targetStore) {
-    currentStore = targetStore;
-    const storeEl = document.getElementById('storeSelect');
-    if (storeEl) storeEl.value = targetStore;
+  
+  // Auto-select store by location
+  const closest = await autoSelectStoreByLocationDynamic();
+  if (closest) {
+    const store = stores.find(s => s.store_id === closest);
+    if (store) {
+      currentStore = closest;
+      document.getElementById('storeSelect').value = closest;
+      document.getElementById('selectedStoreDisplay').innerText = store.name;
+    }
+  } else if (stores.length > 0) {
+    // Default to first store
+    currentStore = stores[0].store_id;
+    document.getElementById('storeSelect').value = stores[0].store_id;
+    document.getElementById('selectedStoreDisplay').innerText = stores[0].name;
   }
-
+  
+  // Load products
   await fetchProductsFromSheet(true);
 }
 
@@ -22124,7 +21970,5 @@ syncPrinterAPI();
 
 console.log('✅ POS system initialized with Supabase');
 </script>
-<div id="root" style="display:none;"></div>
-<script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

@@ -1,4 +1,3 @@
-<!DOCTYPE html>
 <html lang="en">
 <head>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -10,6 +9,13 @@
   <meta property="og:description" content="Point of sale system with smart sync, loyalty points, and dual-mode WiFi ESP32 and Bluetooth thermal printer support." />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="UL POS" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -86,7 +92,9 @@
       align-items: center;
       gap: 6px;
     }
-    .printer-icon-btn:hover { background: #0f172a; }
+    .printer-icon-btn:hover {
+      background: #0f172a;
+    }
     .printer-icon-btn .printer-mode-tag {
       font-size: 0.7rem;
       font-weight: 700;
@@ -107,9 +115,22 @@
       gap: 12px;
       text-align: left;
     }
-    .printer-status-icon { font-size: 1.65rem; line-height: 1; flex-shrink: 0; }
-    .printer-status-title { font-weight: 700; color: #0f172a; font-size: 0.96rem; }
-    .printer-status-subtitle { font-size: 0.82rem; color: #64748b; margin-top: 2px; word-break: break-word; }
+    .printer-status-icon {
+      font-size: 1.65rem;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .printer-status-title {
+      font-weight: 700;
+      color: #0f172a;
+      font-size: 0.96rem;
+    }
+    .printer-status-subtitle {
+      font-size: 0.82rem;
+      color: #64748b;
+      margin-top: 2px;
+      word-break: break-word;
+    }
     .printer-status-badge {
       font-size: 0.68rem;
       font-weight: 700;
@@ -121,8 +142,14 @@
       letter-spacing: 0.4px;
       white-space: nowrap;
     }
-    .printer-status-badge.wifi { background: #dbeafe; color: #1d4ed8; }
-    .printer-status-badge.bluetooth { background: #e0e7ff; color: #4338ca; }
+    .printer-status-badge.wifi {
+      background: #dbeafe;
+      color: #1d4ed8;
+    }
+    .printer-status-badge.bluetooth {
+      background: #e0e7ff;
+      color: #4338ca;
+    }
     .printer-mode-tabs {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -152,8 +179,12 @@
       color: #0f172a;
       box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
     }
-    .printer-panel { display: none; }
-    .printer-panel.active { display: block; }
+    .printer-panel {
+      display: none;
+    }
+    .printer-panel.active {
+      display: block;
+    }
     .printer-warning-box {
       display: none;
       background: #fff7ed;
@@ -176,7 +207,12 @@
       gap: 8px;
       flex-wrap: wrap;
     }
-    .printer-ip-row label { font-size: 0.82rem; font-weight: 700; color: #334155; white-space: nowrap; }
+    .printer-ip-row label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #334155;
+      white-space: nowrap;
+    }
     .printer-ip-row input {
       flex: 1;
       min-width: 150px;
@@ -207,18 +243,48 @@
       justify-content: center;
       gap: 6px;
     }
-    .printer-action-btn:active { transform: scale(0.98); }
-    .printer-action-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .printer-btn-primary { background: #2563eb; color: #fff; }
-    .printer-btn-primary:hover:not(:disabled) { background: #1d4ed8; }
-    .printer-btn-success { background: #059669; color: #fff; }
-    .printer-btn-success:hover:not(:disabled) { background: #047857; }
-    .printer-btn-warning { background: #d97706; color: #fff; }
-    .printer-btn-warning:hover:not(:disabled) { background: #b45309; }
-    .printer-btn-danger { background: #ef4444; color: #fff; }
-    .printer-btn-danger:hover:not(:disabled) { background: #dc2626; }
-    .printer-btn-neutral { background: #e2e8f0; color: #1e293b; }
-    .printer-btn-neutral:hover:not(:disabled) { background: #cbd5e1; }
+    .printer-action-btn:active {
+      transform: scale(0.98);
+    }
+    .printer-action-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .printer-btn-primary {
+      background: #2563eb;
+      color: #fff;
+    }
+    .printer-btn-primary:hover:not(:disabled) {
+      background: #1d4ed8;
+    }
+    .printer-btn-success {
+      background: #059669;
+      color: #fff;
+    }
+    .printer-btn-success:hover:not(:disabled) {
+      background: #047857;
+    }
+    .printer-btn-warning {
+      background: #d97706;
+      color: #fff;
+    }
+    .printer-btn-warning:hover:not(:disabled) {
+      background: #b45309;
+    }
+    .printer-btn-danger {
+      background: #ef4444;
+      color: #fff;
+    }
+    .printer-btn-danger:hover:not(:disabled) {
+      background: #dc2626;
+    }
+    .printer-btn-neutral {
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    .printer-btn-neutral:hover:not(:disabled) {
+      background: #cbd5e1;
+    }
     .printer-quick-tools {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -228,112 +294,116 @@
       padding-top: 14px;
       border-top: 1px solid #e2e8f0;
     }
-    .printer-helper-note { font-size: 0.78rem; color: #64748b; line-height: 1.45; margin: 4px 0 10px; }
-    .printer-helper-note a { color: #2563eb; font-weight: 600; text-decoration: none; }
-    .printer-helper-note a:hover { text-decoration: underline; }
-    @media (max-width: 480px) {
-      .printer-action-grid, .printer-quick-tools { grid-template-columns: 1fr; }
+    .printer-helper-note {
+      font-size: 0.78rem;
+      color: #64748b;
+      line-height: 1.45;
+      margin-top: 4px;
+      margin-bottom: 10px;
+    }
+    .printer-helper-note a {
+      color: #2563eb;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .printer-helper-note a:hover {
+      text-decoration: underline;
     }
     .receipt-logo-card {
       background: #f8fafc;
       border: 1px solid #e2e8f0;
       border-radius: 14px;
       padding: 12px 14px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
     .receipt-logo-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 10px;
+      gap: 8px;
       flex-wrap: wrap;
+      margin-bottom: 8px;
     }
     .receipt-logo-title {
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       font-weight: 700;
-      color: #0f172a;
-      display: flex;
-      align-items: center;
-      gap: 6px;
+      color: #1e293b;
     }
-    .receipt-logo-toggle {
-      display: inline-flex;
-      align-items: center;
+    .receipt-logo-actions {
+      display: flex;
       gap: 6px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: #334155;
-      cursor: pointer;
-      user-select: none;
+      flex-wrap: wrap;
     }
     .receipt-logo-preview-wrap {
+      display: none;
+      flex-direction: column;
+      align-items: center;
       background: #ffffff;
       border: 1px dashed #cbd5e1;
       border-radius: 10px;
       padding: 10px;
-      min-height: 70px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
       margin-bottom: 10px;
-      overflow: hidden;
     }
-    .receipt-logo-preview-wrap canvas {
+    .receipt-logo-preview-wrap.has-logo {
+      display: flex;
+    }
+    .receipt-logo-preview-canvas {
       max-width: 100%;
       max-height: 110px;
-      height: auto;
       image-rendering: pixelated;
+      background: #ffffff;
+    }
+    .receipt-logo-preview-meta {
+      font-size: 0.72rem;
+      color: #64748b;
+      margin-top: 6px;
+    }
+    .receipt-logo-controls {
       display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .receipt-logo-controls.has-logo {
+      display: flex;
+    }
+    .receipt-logo-slider-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.78rem;
+      color: #475569;
+      font-weight: 600;
+    }
+    .receipt-logo-slider-row input[type="range"] {
+      flex: 1;
+      accent-color: #2563eb;
+    }
+    .receipt-logo-check-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 0.78rem;
+      color: #334155;
+      font-weight: 500;
+    }
+    .receipt-logo-check-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
     }
     .receipt-logo-empty {
       font-size: 0.78rem;
       color: #64748b;
-      text-align: center;
-    }
-    .receipt-logo-controls {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .receipt-logo-size-select {
-      padding: 7px 10px;
-      border-radius: 10px;
-      border: 1px solid #cbd5e1;
-      background: #ffffff;
-      color: #0f172a;
-      font-size: 0.8rem;
-      font-weight: 600;
-    }
-    .receipt-logo-adjustments {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px 12px;
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px solid #e2e8f0;
-    }
-    .receipt-logo-field {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .receipt-logo-field-label {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.76rem;
-      font-weight: 600;
-      color: #475569;
-    }
-    .receipt-logo-field input[type="range"] {
-      width: 100%;
-      accent-color: #2563eb;
-      cursor: pointer;
+      line-height: 1.4;
     }
     @media (max-width: 480px) {
-      .receipt-logo-adjustments { grid-template-columns: 1fr; }
+      .printer-action-grid,
+      .printer-quick-tools {
+        grid-template-columns: 1fr;
+      }
     }
     h1 { font-size: 1.6rem; font-weight: 600; color: #0f172a; }
     .store-selector-header {
@@ -3223,6 +3293,44 @@ body:not(.admin-mode) #adminReportModal .stat-item.breakdown {
   font-size: 0.82rem;
   font-weight: 600;
 }
+.pwa-install-btn {
+  background: #2563eb;
+  color: #ffffff;
+  border: none;
+  border-radius: 40px;
+  padding: 8px 14px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.2s, transform 0.15s;
+}
+.pwa-install-btn:hover { background: #1d4ed8; }
+.pwa-offline-banner {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  z-index: 9999;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  background: #d97706;
+  color: #ffffff;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.22);
+}
+.pwa-offline-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  flex-shrink: 0;
+}
   </style>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 </head>
@@ -3277,9 +3385,8 @@ body:not(.admin-mode) #adminReportModal .stat-item.breakdown {
 	   <button id="promoVoucherBtn" class="cart-header-btn" title="Print Promo Voucher">🎟️ Promo Voucher</button>
       <span id="barcodeStatus" class="cashier-info" style="background:#e8f5e9; color:#2c7a4b;">📷 Barcode ready</span>
       <button id="logoutHeaderBtn" class="logout-header-btn">🚪 Logout</button>
-      <button id="printerIconBtn" class="printer-icon-btn" title="Printer settings">
-        🖨️ <span class="printer-mode-tag" id="printerHeaderModeTag">WiFi</span>
-      </button>
+      <button id="pwaInstallHeaderBtn" class="pwa-install-btn" style="display: none;" title="Install UL Perfumerie POS App">📲 Install App</button>
+      <button id="printerIconBtn" class="printer-icon-btn" title="Printer settings">🖨️ <span class="printer-mode-tag" id="printerHeaderModeTag">WiFi</span></button>
     </div>
   </div>
   <div class="pos-dashboard">
@@ -3399,7 +3506,6 @@ body:not(.admin-mode) #adminReportModal .stat-item.breakdown {
   </div>
 </div>
 
-<!-- Printer Manager Modal -->
 <div id="printerModal" class="modal-overlay">
   <div class="modal-container" style="max-width: 580px; max-height: 92vh; overflow-y: auto;">
     <span class="close-modal" id="closePrinterModal">×</span>
@@ -3410,155 +3516,154 @@ body:not(.admin-mode) #adminReportModal .stat-item.breakdown {
       <span class="printer-status-icon">⚪</span>
       <div style="flex: 1; min-width: 0;">
         <div class="printer-status-title">Not Connected</div>
-        <div class="printer-status-subtitle">Choose WiFi (ESP32 Bridge) or Bluetooth (Direct)</div>
+        <div class="printer-status-subtitle">Choose WiFi or Bluetooth below to connect</div>
       </div>
-      <span class="printer-status-badge wifi" id="printerStatusBadge">WiFi Mode</span>
+      <span class="printer-status-badge" id="printerStatusBadge">WiFi Mode</span>
     </div>
 
-    <!-- MODE SWITCH TABS -->
-    <div class="printer-mode-tabs" role="tablist">
-      <button type="button" id="printerModeWifiBtn" class="printer-mode-tab active" role="tab" aria-selected="true">
+    <!-- DUAL CONNECTION MODE SWITCHER -->
+    <div class="printer-mode-tabs" role="tablist" aria-label="Printer connection mode">
+      <button type="button" id="printerModeWifiBtn" class="printer-mode-tab active" data-mode="wifi" role="tab" aria-selected="true">
         📶 WiFi (ESP32 Bridge)
       </button>
-      <button type="button" id="printerModeBtBtn" class="printer-mode-tab" role="tab" aria-selected="false">
-        🔵 Bluetooth (Direct BLE)
+      <button type="button" id="printerModeBtBtn" class="printer-mode-tab" data-mode="bluetooth" role="tab" aria-selected="false">
+        🔵 Bluetooth (Direct)
       </button>
     </div>
 
-    <!-- PAPER SIZE -->
-    <div class="filter-group" style="margin-bottom: 16px;">
+    <!-- SHARED PAPER SIZE -->
+    <div class="filter-group" style="margin-bottom: 14px;">
       <label for="paperSizeSelectModal">Paper Size</label>
       <select id="paperSizeSelectModal">
-        <option value="58">58mm Thermal</option>
-        <option value="80">80mm Thermal</option>
+        <option value="58">58mm (32 chars / line)</option>
+        <option value="80">80mm (48 chars / line)</option>
       </select>
     </div>
 
-    <!-- RECEIPT LOGO UPLOAD -->
-    <div class="receipt-logo-card">
+    <!-- RECEIPT HEADER LOGO (SHARED WIFI + BLUETOOTH) -->
+    <div class="receipt-logo-card" id="receiptLogoCard">
       <div class="receipt-logo-header">
-        <div class="receipt-logo-title">🖼️ Receipt Logo</div>
-        <label class="receipt-logo-toggle">
-          <input type="checkbox" id="receiptLogoEnabledToggle" checked>
-          <span>Print on receipt</span>
-        </label>
-      </div>
-      <div class="receipt-logo-preview-wrap">
-        <canvas id="receiptLogoPreviewCanvas"></canvas>
-        <div id="receiptLogoEmptyText" class="receipt-logo-empty">
-          No logo uploaded yet. Upload a PNG/JPG to print at the top of receipts.
+        <span class="receipt-logo-title">🖼️ Receipt Header Logo</span>
+        <div class="receipt-logo-actions">
+          <input type="file" id="receiptLogoInput" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" style="display: none;">
+          <button type="button" id="uploadReceiptLogoBtn" class="printer-action-btn printer-btn-primary" style="padding: 6px 12px; font-size: 0.78rem; border-radius: 999px;">Upload Logo</button>
+          <button type="button" id="removeReceiptLogoBtn" class="printer-action-btn printer-btn-danger" style="display: none; padding: 6px 12px; font-size: 0.78rem; border-radius: 999px;">Remove</button>
         </div>
       </div>
-      <div class="receipt-logo-controls">
-        <input type="file" id="receiptLogoFileInput" accept="image/*" style="display: none;">
-        <button type="button" id="uploadReceiptLogoBtn" class="printer-action-btn printer-btn-primary" style="padding: 8px 12px; font-size: 0.8rem;">📁 Upload Logo</button>
-        <button type="button" id="removeReceiptLogoBtn" class="printer-action-btn printer-btn-danger" style="padding: 8px 12px; font-size: 0.8rem; display: none;">🗑️ Remove</button>
+
+      <div id="receiptLogoEmptyHint" class="receipt-logo-empty">
+        Upload your PNG/JPG/SVG logo to print it centered at the top of every receipt. Converted automatically to crisp black &amp; white thermal format and saved on this device.
       </div>
-      <div id="receiptLogoAdjustments" class="receipt-logo-adjustments">
-        <div class="receipt-logo-field">
-          <div class="receipt-logo-field-label">
-            <span>Size</span>
-            <span id="receiptLogoWidthValue">50%</span>
-          </div>
-          <input type="range" id="receiptLogoWidthSlider" min="20" max="100" step="5" value="50">
-        </div>
-        <div class="receipt-logo-field">
-          <div class="receipt-logo-field-label">
-            <span>Darkness</span>
-            <span id="receiptLogoDarknessValue">128</span>
-          </div>
-          <input type="range" id="receiptLogoDarknessSlider" min="50" max="210" step="5" value="128">
-        </div>
-        <div class="receipt-logo-field">
-          <div class="receipt-logo-field-label"><span>Style</span></div>
-          <select id="receiptLogoModeSelect" class="receipt-logo-size-select">
-            <option value="dither">Photo Dither</option>
-            <option value="crisp">Crisp B&amp;W</option>
-          </select>
-        </div>
-        <div class="receipt-logo-field">
-          <div class="receipt-logo-field-label"><span>Alignment</span></div>
-          <select id="receiptLogoAlignSelect" class="receipt-logo-size-select">
-            <option value="center">Center</option>
-            <option value="left">Left</option>
-            <option value="right">Right</option>
-          </select>
-        </div>
+
+      <div id="receiptLogoPreviewWrap" class="receipt-logo-preview-wrap">
+        <canvas id="receiptLogoPreviewCanvas" class="receipt-logo-preview-canvas"></canvas>
+        <div id="receiptLogoPreviewMeta" class="receipt-logo-preview-meta"></div>
       </div>
-      <div id="receiptLogoMetaText" class="printer-helper-note" style="margin: 8px 0 0;">
-        Thermal B&amp;W preview (auto-fitted to 58mm / 80mm paper).
+
+      <div id="receiptLogoControls" class="receipt-logo-controls">
+        <div class="receipt-logo-slider-row">
+          <span style="min-width: 68px;">Width</span>
+          <input type="range" id="receiptLogoWidthSlider" min="120" max="384" step="8" value="280">
+          <span id="receiptLogoWidthValue" style="min-width: 44px; text-align: right; font-family: monospace;">280px</span>
+        </div>
+        <div class="receipt-logo-slider-row">
+          <span style="min-width: 68px;">Darkness</span>
+          <input type="range" id="receiptLogoThresholdSlider" min="40" max="220" step="5" value="140">
+          <span id="receiptLogoThresholdValue" style="min-width: 44px; text-align: right; font-family: monospace;">140</span>
+        </div>
+        <div class="receipt-logo-check-row">
+          <label><input type="checkbox" id="receiptLogoEnabledToggle" checked> Print logo on receipts</label>
+          <label><input type="checkbox" id="receiptLogoFastModeToggle"> Fast print (2× size, ¼ bytes)</label>
+          <label><input type="checkbox" id="receiptLogoDitherToggle"> Dithering (for photos)</label>
+          <label><input type="checkbox" id="receiptLogoShowTextToggle" checked> Show "UL PERFUMERIE" text below</label>
+        </div>
       </div>
     </div>
 
-    <!-- WIFI PANEL (ESP32 BRIDGE) -->
+    <!-- WIFI (ESP32 BRIDGE) PANEL -->
     <div id="wifiPrinterPanel" class="printer-panel active">
       <div id="wifiMixedContentWarning" class="printer-warning-box">
-        <strong>Using WiFi Printer from HTTPS:</strong> Browsers block local <code>http://</code> ESP32 requests by default on HTTPS. To print over WiFi:
-        <br>1) Click the site icon left of the URL → <strong>Site settings</strong> → set <strong>Insecure content</strong> to <strong>Allow</strong>, then click <strong>Auto Connect</strong>.
-        <br>2) Or switch to <strong>Bluetooth (Direct BLE)</strong> (works over HTTPS with no browser settings).
-      </div>
-
-      <div id="esp32FwUpgradeNote" class="printer-warning-box" style="background:#eff6ff; border-color:#93c5fd; border-left-color:#2563eb; color:#1e40af;">
-        <strong>Firmware v17 Recommended:</strong> Flash Firmware v17 onto your ESP32 to enable faster raw printing and <code>/bt/name</code> printer name lookup.
+        <strong>HTTPS + Local ESP32 Bridge:</strong> Tap <strong>⚡ Auto Connect</strong> to connect. If your browser blocks <code>http://</code> requests from HTTPS, open browser <strong>Site settings → Insecure content → Allow</strong> and reload, configure an <code>https://</code> bridge URL, open the POS over HTTP, or switch to <strong>Bluetooth (Direct)</strong>.
       </div>
 
       <div class="printer-ip-row">
         <label for="esp32PrinterIpInput">ESP32 IP:</label>
-        <input type="text" id="esp32PrinterIpInput" placeholder="192.168.0.110" value="192.168.0.110">
-        <button type="button" id="savePrinterIpBtn" class="printer-action-btn printer-btn-neutral">💾 Save IP</button>
+        <input type="text" id="esp32PrinterIpInput" value="192.168.0.110" placeholder="192.168.0.110" autocomplete="off">
+        <button type="button" id="savePrinterIpBtn" class="printer-action-btn printer-btn-primary" style="padding: 8px 14px; border-radius: 999px;">Save</button>
       </div>
 
       <div class="printer-action-grid">
-        <button type="button" id="autoConnectPrinterBtn" class="printer-action-btn printer-btn-primary">⚡ Auto Connect</button>
-        <button type="button" id="scanPrinterBtn" class="printer-action-btn printer-btn-success">🔍 Scan BT Printers</button>
-        <button type="button" id="disconnectWifiPrinterBtn" class="printer-action-btn printer-btn-warning">🔌 Disconnect</button>
-        <button type="button" id="forgetPrinterBtn" class="printer-action-btn printer-btn-danger">🗑️ Forget Saved BT</button>
+        <button type="button" id="autoConnectPrinterBtn" class="printer-action-btn printer-btn-success">⚡ Auto Connect</button>
+        <button type="button" id="scanPrinterBtn" class="printer-action-btn printer-btn-primary">🔍 Scan Printers</button>
+        <button type="button" id="disconnectWifiPrinterBtn" class="printer-action-btn printer-btn-neutral">🔌 Disconnect</button>
+        <button type="button" id="forgetPrinterBtn" class="printer-action-btn printer-btn-danger">🗑️ Forget Saved</button>
       </div>
 
-      <div id="printerScanResults" style="display: none; margin-bottom: 14px;"></div>
+      <!-- SCAN RESULTS -->
+      <div id="printerScanResults" style="
+        display: none; max-height: 260px; overflow-y: auto;
+        background: #f8fafc; border-radius: 14px; padding: 12px;
+        border: 1px solid #e2e8f0; margin-bottom: 14px;">
+      </div>
 
-      <div id="manualPairSection" style="display: none; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px; margin-bottom: 14px;">
-        <div id="manualPairDeviceName" style="font-size: 0.85rem; margin-bottom: 10px; color: #334155;"></div>
-        <div class="filter-group" style="margin-bottom: 10px;">
-          <label for="manualPairNameInput">Custom Printer Name (Optional)</label>
-          <input type="text" id="manualPairNameInput" class="modal-input" placeholder="e.g. Cashier Thermal Printer">
+      <!-- MANUAL PAIR SECTION -->
+      <div id="manualPairSection" style="
+        display: none; background: #fef3c7; border-radius: 14px;
+        padding: 14px 16px; border-left: 4px solid #f59e0b; margin-bottom: 14px;">
+        <div style="font-weight: 700; color: #78350f; margin-bottom: 6px;">Manual Pair</div>
+        <div id="manualPairDeviceName" style="font-size: 0.86rem; color: #64748b; margin-bottom: 10px;">
+          No device selected
         </div>
-        <div class="filter-group" style="margin-bottom: 12px;">
-          <label for="manualPairPin">Bluetooth PIN</label>
-          <input type="text" id="manualPairPin" class="modal-input" value="0000" maxlength="8">
-        </div>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <button type="button" id="confirmManualPairBtn" class="printer-action-btn printer-btn-primary" style="flex: 1;">✅ Pair &amp; Connect</button>
-          <button type="button" id="cancelManualPairBtn" class="printer-action-btn printer-btn-neutral">Cancel</button>
+        <label for="manualPairNameInput" style="display: block; font-weight: 600; font-size: 0.82rem; margin-bottom: 6px; color: #78350f;">
+          Printer Name (optional label)
+        </label>
+        <input type="text" id="manualPairNameInput" placeholder="e.g. Cashier Printer" maxlength="40"
+               style="width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid #fbbf24;
+                      font-size: 0.92rem; margin-bottom: 10px; background: #fff; color: #0f172a;">
+        <label for="manualPairPin" style="display: block; font-weight: 600; font-size: 0.82rem; margin-bottom: 6px; color: #78350f;">
+          PIN Code (usually 0000)
+        </label>
+        <input type="text" id="manualPairPin" value="0000" maxlength="8"
+               style="width: 100%; padding: 10px; border-radius: 10px; border: 2px solid #fbbf24;
+                      text-align: center; font-size: 1.2rem; font-family: monospace;
+                      letter-spacing: 6px; margin-bottom: 10px;">
+        <div style="display: flex; gap: 8px;">
+          <button type="button" id="confirmManualPairBtn" class="printer-action-btn printer-btn-warning" style="flex: 1;">Pair & Connect</button>
+          <button type="button" id="cancelManualPairBtn" class="printer-action-btn printer-btn-neutral" style="flex: 1;">Cancel</button>
         </div>
       </div>
 
-      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
-        <p class="printer-helper-note" style="margin: 0; flex: 1;">
-          Need to change WiFi network on ESP32? Reset to setup AP <strong>"UL-POS PRINTER AUTOCONNECT"</strong>.
-        </p>
-        <button type="button" id="resetEsp32WifiBtn" class="printer-action-btn printer-btn-neutral" style="padding: 8px 12px; font-size: 0.78rem;">📶 Reset ESP32 WiFi</button>
+      <div id="esp32FwUpgradeNote" class="printer-warning-box" style="background:#eff6ff;border-color:#93c5fd;border-left-color:#2563eb;color:#1e40af;">
+        <strong>ESP32 v16 detected:</strong> Auto double-encode compatibility is active. For fastest, 100% binary-safe receipt logo printing, flash the updated <a href="/esp32_bt_printer_bridge.ino" download="esp32_bt_printer_bridge.ino" style="color:#1d4ed8;font-weight:700;">v17 firmware (.ino)</a>.
+      </div>
+
+      <div class="printer-helper-note" style="display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="resetEsp32WifiBtn" style="background:none;border:none;color:#dc2626;font-size:0.76rem;font-weight:600;cursor:pointer;padding:2px 4px;text-decoration:underline;">
+          Reset ESP32 WiFi
+        </button>
       </div>
     </div>
 
-    <!-- BLUETOOTH PANEL (DIRECT WEB BLUETOOTH) -->
+    <!-- BLUETOOTH (DIRECT WEB BLUETOOTH) PANEL -->
     <div id="btPrinterPanel" class="printer-panel">
       <div id="btUnsupportedWarning" class="printer-warning-box">
-        <strong>Web Bluetooth Unavailable:</strong> Direct Bluetooth printing requires Chrome or Edge over HTTPS (or localhost) on Android, macOS, Windows, or ChromeOS.
+        <strong>Web Bluetooth Unavailable:</strong> This browser does not support direct Bluetooth printing. Use Chrome or Edge on Android/Desktop, or switch to <strong>WiFi (ESP32 Bridge)</strong> mode.
       </div>
-      <p id="btDeviceInfo" class="printer-helper-note">
-        Connects directly from your browser to a Bluetooth thermal printer (BLE). Works over HTTPS in Chrome/Edge on Android and desktop.
-      </p>
+
       <div class="printer-action-grid">
         <button type="button" id="connectPrinterModalBtn" class="printer-action-btn printer-btn-primary">🔵 Connect Bluetooth</button>
-        <button type="button" id="disconnectBtPrinterBtn" class="printer-action-btn printer-btn-warning">🔌 Disconnect</button>
+        <button type="button" id="disconnectBtPrinterBtn" class="printer-action-btn printer-btn-neutral">🔌 Disconnect</button>
+      </div>
+
+      <div id="btDeviceInfo" class="printer-helper-note" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 12px;">
+        Connects directly from your browser to a Bluetooth thermal printer (BLE). Works over HTTPS in Chrome/Edge on Android and desktop.
       </div>
     </div>
 
-    <!-- QUICK TOOLS -->
+    <!-- QUICK TEST TOOLS -->
     <div class="printer-quick-tools">
       <button type="button" id="testPrintBtn" class="printer-action-btn printer-btn-neutral">🧾 Test Print</button>
-      <button type="button" id="testOpenDrawerBtn" class="printer-action-btn printer-btn-neutral">💰 Open Cash Drawer</button>
+      <button type="button" id="testOpenDrawerBtn" class="printer-action-btn printer-btn-neutral">💰 Open Drawer</button>
     </div>
 
     <div class="modal-buttons">
@@ -7504,7 +7609,7 @@ async function completeCheckout(paymentMethod, cashReceived) {
         'Would you like to connect a printer to print the receipt now?'
       );
       if (connectNow) {
-        showLoading('Opening Bluetooth selection...');
+        showLoading(getPrinterConnectPrompt());
         try {
           await connectPrinter();
           hideLoading();
@@ -8069,7 +8174,7 @@ document.getElementById('printPrizeVoucherBtn').addEventListener('click', async 
     
     // Check if printer is connected
     if (!isPrinterConnected) {
-      showLoading('Printer not connected. Opening Bluetooth selection...');
+      showLoading('Printer not connected. ' + getPrinterConnectPrompt());
       try {
         await connectPrinter();
         hideLoading();
@@ -8151,7 +8256,7 @@ function checkForLuckyDrawResult(txId) {
         try {
           // Check if printer is connected
           if (!isPrinterConnected) {
-            showLoading('Printer not connected. Opening Bluetooth selection...');
+            showLoading('Printer not connected. ' + getPrinterConnectPrompt());
             try {
               await connectPrinter();
               hideLoading();
@@ -8351,7 +8456,6 @@ let wifiPrinterName = '';
 let wifiPrinterFw = ''; // 'v17' when upgraded firmware detected, otherwise v16 compat
 let wifiPrinterPin = '0000';
 let printerHealthCheckInterval = null;
-let isWifiPrinting = false;
 
 // Bluetooth (Direct BLE) state
 let gattServer = null;
@@ -8362,19 +8466,48 @@ let btPrinterName = '';
 
 // Unified flag
 let isPrinterConnected = false;
+let wifiMixedContentBlockDetected = false;
 
-function isBlockedMixedContentEsp32Url(url) {
-  return (
-    window.location.protocol === 'https:' &&
-    typeof url === 'string' &&
-    url.trim().toLowerCase().startsWith('http://')
-  );
+function isMixedContentEsp32Url(url) {
+  if (window.location.protocol !== 'https:' || typeof url !== 'string') return false;
+  const trimmed = url.trim().toLowerCase();
+  if (!trimmed.startsWith('http://')) return false;
+  try {
+    const host = new URL(trimmed).hostname;
+    if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') return false;
+  } catch (e) {}
+  return true;
+}
+
+function isNetworkFetchError(err) {
+  if (!err) return false;
+  if (err.name === 'TypeError') return true;
+  const msg = String(err.message || err).toLowerCase();
+  return /failed to fetch|networkerror|load failed|mixed content|insecure|err_failed/.test(msg);
+}
+
+function formatWifiFetchError(err, fallbackMsg = 'Could not reach printer bridge') {
+  if (err?.name === 'AbortError') {
+    return `Printer bridge timed out at ${ESP32_PRINTER_URL}`;
+  }
+  if (isMixedContentEsp32Url(ESP32_PRINTER_URL) && isNetworkFetchError(err)) {
+    wifiMixedContentBlockDetected = true;
+    refreshPrinterModeUI();
+    return `Browser blocked http:// request to ${ESP32_PRINTER_URL} over HTTPS. Allow "Insecure content" in browser Site settings and reload, use an https:// bridge URL, open the POS over HTTP, or switch to Bluetooth (Direct) mode.`;
+  }
+  return err?.message || fallbackMsg;
 }
 
 function isPrinterReady() {
   if (activePrinterMode === 'wifi' && wifiPrinterConnected) return true;
   if (activePrinterMode === 'bluetooth' && btPrinterConnected && !!printerCharacteristic) return true;
   return false;
+}
+
+function getPrinterConnectPrompt() {
+  return printerMode === 'wifi'
+    ? 'Connecting to WiFi printer bridge...'
+    : 'Opening Bluetooth selection...';
 }
 
 function setPrinterModalStatus(icon, title, subtitle, color = '#64748b') {
@@ -8408,7 +8541,8 @@ function syncPrinterAPI() {
     printReceipt: printReceipt,
     openDrawer: openCashDrawer,
     printPrizeVoucher: printPrizeVoucher,
-    sendData: sendChunkedData
+    printPromoVoucher: printPromoVoucher,
+    printSettlementReport: printSettlementReport
   };
   updatePrinterStatusUI();
 }
@@ -8439,19 +8573,41 @@ function refreshPrinterModeUI() {
   if (btPanel) btPanel.classList.toggle('active', !isWifiTab);
 
   if (mixedWarning) {
-    mixedWarning.style.display = isBlockedMixedContentEsp32Url(ESP32_PRINTER_URL) ? 'block' : 'none';
+    const showMixedBanner = isMixedContentEsp32Url(ESP32_PRINTER_URL) && !wifiPrinterConnected;
+    mixedWarning.style.display = showMixedBanner ? 'block' : 'none';
+    if (showMixedBanner) {
+      if (wifiMixedContentBlockDetected) {
+        mixedWarning.style.background = '#fff7ed';
+        mixedWarning.style.borderColor = '#fdba74';
+        mixedWarning.style.borderLeftColor = '#f97316';
+        mixedWarning.style.color = '#9a3412';
+        mixedWarning.innerHTML = '<strong>HTTPS Mixed-Content Blocked by Browser:</strong> Your browser blocked the direct <code>http://</code> request to the local ESP32 bridge. Click the lock/tune icon in your address bar → <strong>Site settings</strong> → set <strong>Insecure content</strong> to <strong>Allow</strong> and reload, use an <code>https://</code> bridge URL, open the POS over HTTP, or switch to <strong>Bluetooth (Direct)</strong>.';
+      } else {
+        mixedWarning.style.background = '#eff6ff';
+        mixedWarning.style.borderColor = '#93c5fd';
+        mixedWarning.style.borderLeftColor = '#2563eb';
+        mixedWarning.style.color = '#1e40af';
+        mixedWarning.innerHTML = '<strong>HTTPS + Local ESP32 Bridge:</strong> Tap <strong>⚡ Auto Connect</strong> to connect. If your browser blocks <code>http://</code> requests from HTTPS, set <strong>Site settings → Insecure content → Allow</strong> and reload, configure an <code>https://</code> bridge URL, open the POS over HTTP, or switch to <strong>Bluetooth (Direct)</strong>.';
+      }
+    }
   }
   const fwNote = document.getElementById('esp32FwUpgradeNote');
   if (fwNote) {
-    fwNote.style.display = (wifiPrinterFw && wifiPrinterFw !== 'v17') ? 'block' : 'none';
+    fwNote.style.display = (wifiPrinterConnected && wifiPrinterFw !== 'v17') ? 'block' : 'none';
   }
-  if (btUnsupported) btUnsupported.style.display = navigator.bluetooth ? 'none' : 'block';
+  if (btUnsupported) {
+    btUnsupported.style.display = navigator.bluetooth ? 'none' : 'block';
+  }
   if (btConnectBtn) {
     btConnectBtn.disabled = !navigator.bluetooth;
     btConnectBtn.innerText = btPrinterConnected ? '🔄 Reconnect Bluetooth' : '🔵 Connect Bluetooth';
   }
-  if (btDisconnectBtn) btDisconnectBtn.disabled = !btPrinterConnected;
-  if (wifiDisconnectBtn) wifiDisconnectBtn.disabled = !wifiPrinterConnected;
+  if (btDisconnectBtn) {
+    btDisconnectBtn.disabled = !btPrinterConnected;
+  }
+  if (wifiDisconnectBtn) {
+    wifiDisconnectBtn.disabled = !wifiPrinterConnected;
+  }
   if (btInfo) {
     btInfo.innerText = btPrinterConnected
       ? `Connected to "${btPrinterName || 'Bluetooth Printer'}" via Web Bluetooth.`
@@ -8495,14 +8651,14 @@ function updatePrinterStatusUI() {
       setPrinterModalStatus('✅', btPrinterName || 'Bluetooth Printer', 'Connected directly via Web Bluetooth', '#059669');
     }
   } else if (printerMode === 'wifi') {
-    const isMixed = isBlockedMixedContentEsp32Url(ESP32_PRINTER_URL);
+    const blocked = wifiMixedContentBlockDetected && isMixedContentEsp32Url(ESP32_PRINTER_URL);
     setPrinterModalStatus(
-      isMixed ? '⚠️' : '⚪',
+      blocked ? '⚠️' : '⚪',
       'Not Connected',
-      isMixed
-        ? `Target: ${ESP32_PRINTER_URL} (Allow "Insecure content" in site settings, or use Bluetooth)`
+      blocked
+        ? 'Browser blocked http:// over HTTPS — allow Insecure content in Site settings or use Bluetooth'
         : `ESP32 Bridge target: ${ESP32_PRINTER_URL}`,
-      isMixed ? '#f97316' : '#64748b'
+      blocked ? '#f97316' : '#64748b'
     );
   } else {
     setPrinterModalStatus(
@@ -8521,7 +8677,9 @@ function updatePrinterStatusUI() {
       : `Printer not connected (${printerMode === 'wifi' ? 'WiFi mode' : 'Bluetooth mode'})`;
   }
   const tag = document.getElementById('printerHeaderModeTag');
-  if (tag) tag.textContent = (activePrinterMode || printerMode) === 'wifi' ? 'WiFi' : 'BT';
+  if (tag) {
+    tag.textContent = (activePrinterMode || printerMode) === 'wifi' ? 'WiFi' : 'BT';
+  }
 }
 
 function openPrinterModal() {
@@ -8535,7 +8693,7 @@ function openPrinterModal() {
   if (pairSection) pairSection.style.display = 'none';
   refreshPrinterModeUI();
   updatePrinterStatusUI();
-  if (typeof refreshReceiptLogoPreview === 'function') refreshReceiptLogoPreview();
+  refreshReceiptLogoUI();
   modal.style.display = 'flex';
 }
 
@@ -8550,16 +8708,23 @@ async function connectWifiPrinter() {
     const timeoutId = setTimeout(() => controller.abort(), 3500);
     let statusRes;
     try {
-      statusRes = await fetch(`${ESP32_PRINTER_URL}/status`, { signal: controller.signal, cache: 'no-store' });
+      statusRes = await fetch(`${ESP32_PRINTER_URL}/status`, {
+        signal: controller.signal,
+        cache: 'no-store'
+      });
     } finally {
       clearTimeout(timeoutId);
     }
-    if (!statusRes.ok) throw new Error(`ESP32 returned HTTP ${statusRes.status}`);
+
+    if (!statusRes.ok) {
+      throw new Error(`ESP32 returned HTTP ${statusRes.status}`);
+    }
 
     const status = await statusRes.json();
     wifiPrinterFw = status.fw || 'v16';
     if (status.pin) wifiPrinterPin = String(status.pin);
 
+    wifiMixedContentBlockDetected = false;
     if (status.bt_connected === true) {
       if (btPrinterConnected) disconnectBluetoothPrinter();
       wifiPrinterConnected = true;
@@ -8568,7 +8733,8 @@ async function connectWifiPrinter() {
       wifiPrinterName = (status.name && status.name !== '(no name)' ? status.name.trim() : '') || getSavedPrinterName(wifiPrinterMac) || wifiPrinterName || 'WiFi Printer';
       syncPrinterAPI();
       startPrinterHealthCheck();
-      document.getElementById('printerModal').style.display = 'none';
+      const modal = document.getElementById('printerModal');
+      if (modal) modal.style.display = 'none';
       return true;
     }
 
@@ -8577,14 +8743,23 @@ async function connectWifiPrinter() {
     const connTimeoutId = setTimeout(() => connController.abort(), 12000);
     let connRes;
     try {
-      connRes = await fetch(`${ESP32_PRINTER_URL}/bt/connect`, { method: 'POST', signal: connController.signal, cache: 'no-store' });
+      connRes = await fetch(`${ESP32_PRINTER_URL}/bt/connect`, {
+        method: 'POST',
+        signal: connController.signal,
+        cache: 'no-store'
+      });
     } finally {
       clearTimeout(connTimeoutId);
     }
-    if (!connRes.ok) throw new Error(`/bt/connect returned HTTP ${connRes.status}`);
+
+    if (!connRes.ok) {
+      throw new Error(`/bt/connect returned HTTP ${connRes.status}`);
+    }
 
     const connData = await connRes.json();
-    if (!connData.ok) throw new Error(connData.error || 'ESP32 could not connect to BT printer');
+    if (!connData.ok) {
+      throw new Error(connData.error || 'ESP32 could not connect to BT printer');
+    }
 
     if (btPrinterConnected) disconnectBluetoothPrinter();
     wifiPrinterConnected = true;
@@ -8593,15 +8768,12 @@ async function connectWifiPrinter() {
     wifiPrinterName = (connData.name && connData.name !== '(no name)' ? connData.name.trim() : '') || getSavedPrinterName(wifiPrinterMac) || wifiPrinterName || 'WiFi Printer';
     syncPrinterAPI();
     startPrinterHealthCheck();
-    document.getElementById('printerModal').style.display = 'none';
+    const modal = document.getElementById('printerModal');
+    if (modal) modal.style.display = 'none';
     return true;
   } catch (err) {
-    let friendlyMsg = err?.name === 'AbortError'
-      ? `Printer bridge timed out at ${ESP32_PRINTER_URL}`
-      : (err?.message || 'Could not reach printer bridge');
-    if (isBlockedMixedContentEsp32Url(ESP32_PRINTER_URL) && err?.name !== 'AbortError' && /failed to fetch|networkerror|load failed/i.test(friendlyMsg)) {
-      friendlyMsg = `Browser blocked HTTP request to ${ESP32_PRINTER_URL} from HTTPS. Enable "Insecure content: Allow" in browser Site Settings or use Bluetooth.`;
-    }
+    const friendlyMsg = formatWifiFetchError(err, 'Could not reach printer bridge');
+    console.warn('WiFi printer unavailable:', friendlyMsg);
     setPrinterModalStatus('❌', 'Connection Failed', friendlyMsg, '#ef4444');
     throw new Error(friendlyMsg);
   } finally {
@@ -8613,14 +8785,19 @@ async function disconnectWifiPrinter() {
   stopPrinterHealthCheck();
   if (wifiPrinterConnected) {
     try {
-      await fetch(`${ESP32_PRINTER_URL}/bt/disconnect`, { method: 'POST', cache: 'no-store' }).catch(() => {});
-    } catch (e) {}
+      await fetch(`${ESP32_PRINTER_URL}/bt/disconnect`, {
+        method: 'POST',
+        cache: 'no-store'
+      }).catch(() => {});
+    } catch (e) { /* ignore */ }
   }
   wifiPrinterConnected = false;
   wifiPrinterMac = '';
   wifiPrinterName = '';
   if (activePrinterMode === 'wifi') activePrinterMode = null;
 }
+
+let isWifiPrinting = false;
 
 function startPrinterHealthCheck() {
   stopPrinterHealthCheck();
@@ -8629,7 +8806,10 @@ function startPrinterHealthCheck() {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000);
-      const res = await fetch(`${ESP32_PRINTER_URL}/status`, { signal: controller.signal, cache: 'no-store' });
+      const res = await fetch(`${ESP32_PRINTER_URL}/status`, {
+        signal: controller.signal,
+        cache: 'no-store'
+      });
       clearTimeout(timeoutId);
       const status = await res.json();
       if (!status.bt_connected) {
@@ -8639,6 +8819,7 @@ function startPrinterHealthCheck() {
       }
       window._printerFailCount = 0;
     } catch (err) {
+      console.warn('ESP32 health check failed:', err.message);
       window._printerFailCount = (window._printerFailCount || 0) + 1;
       if (window._printerFailCount >= 3) {
         wifiPrinterConnected = false;
@@ -8685,6 +8866,8 @@ async function readEsp32ErrorBody(res) {
 }
 
 async function postWifiChunk(formBody, chunkIndex, totalChunks, chunkMeta = {}) {
+  // v17 reads raw server.arg("plain") directly when Content-Type is text/plain (skips buggy WebServer form parser).
+  // v16 reads server.arg("data"), which requires application/x-www-form-urlencoded.
   const contentType = chunkMeta.useRawPlain
     ? 'text/plain;charset=UTF-8'
     : 'application/x-www-form-urlencoded';
@@ -8700,31 +8883,57 @@ async function postWifiChunk(formBody, chunkIndex, totalChunks, chunkMeta = {}) 
   try {
     res = await sendOnce();
   } catch (networkErr) {
+    // ESP32 WebServer often resets reused keep-alive sockets or chokes on rapid bursts; wait & retry once
     await new Promise(resolve => setTimeout(resolve, 260));
     try {
       res = await sendOnce();
     } catch (retryErr) {
-      throw new Error(`Connection reset at ${ESP32_PRINTER_URL}/print (chunk ${chunkIndex + 1}/${totalChunks}).`);
+      if (isMixedContentEsp32Url(ESP32_PRINTER_URL) && isNetworkFetchError(retryErr)) {
+        throw new Error(formatWifiFetchError(retryErr));
+      }
+      throw new Error(
+        `Connection reset at ${ESP32_PRINTER_URL}/print (chunk ${chunkIndex + 1}/${totalChunks}). ` +
+        `Check that the ESP32 is powered on, on the same WiFi, and not rebooting.`
+      );
     }
   }
 
   if (res.status === 503) {
     const reconnectRes = await fetch(`${ESP32_PRINTER_URL}/bt/connect`, { method: 'POST', cache: 'no-store' });
     const reconnectData = await reconnectRes.json();
-    if (reconnectData.ok) res = await sendOnce();
+    if (reconnectData.ok) {
+      res = await sendOnce();
+    }
   }
 
   if (!res.ok) {
     const serverDetail = await readEsp32ErrorBody(res);
+    console.error('ESP32 /print error:', {
+      url: `${ESP32_PRINTER_URL}/print`,
+      status: res.status,
+      chunk: `${chunkIndex + 1}/${totalChunks}`,
+      encodedLength: formBody.length,
+      rawLength: chunkMeta.rawLength || 0,
+      hasNullByte: !!chunkMeta.hasNullByte,
+      hasHighByte: !!chunkMeta.hasHighByte,
+      response: serverDetail
+    });
     const detailSuffix = serverDetail ? `: ${serverDetail}` : '';
-    throw new Error(`HTTP ${res.status}${detailSuffix} (chunk ${chunkIndex + 1}/${totalChunks})`);
+    const hint = res.status === 400
+      ? (chunkMeta.hasNullByte || chunkMeta.hasHighByte
+        ? '\nHint: Your ESP32 firmware may reject binary/logo bytes on /print. Try unchecking "Print logo on receipts" or re-flashing the updated firmware (.ino).'
+        : '\nHint: Check that the ESP32 /print endpoint accepts POST application/x-www-form-urlencoded with data=.')
+      : '';
+    throw new Error(`HTTP ${res.status}${detailSuffix} (chunk ${chunkIndex + 1}/${totalChunks})${hint}`);
   }
 
   const rawOkText = await res.text();
+  wifiMixedContentBlockDetected = false;
   let result;
   try {
     result = JSON.parse(rawOkText);
   } catch (e) {
+    // Some custom firmwares return plain "OK" text instead of JSON
     if (/^ok/i.test(rawOkText.trim())) return true;
     throw new Error(`Unexpected response from ESP32: ${rawOkText.trim().slice(0, 120)}`);
   }
@@ -8736,20 +8945,35 @@ async function sendWifiData(data) {
   let bytes;
   if (data instanceof Uint8Array) {
     bytes = data;
+  } else if (typeof data === 'string') {
+    bytes = new Uint8Array(data.length);
+    for (let i = 0; i < data.length; i++) {
+      bytes[i] = data.charCodeAt(i) & 0xFF;
+    }
   } else {
-    const str = typeof data === 'string' ? data : String(data);
+    const str = String(data);
     bytes = new Uint8Array(str.length);
-    for (let i = 0; i < str.length; i++) bytes[i] = str.charCodeAt(i) & 0xFF;
+    for (let i = 0; i < str.length; i++) {
+      bytes[i] = str.charCodeAt(i) & 0xFF;
+    }
   }
+
   if (bytes.length === 0) return true;
 
+  // ESP32 v16 runs urlDecode(server.arg("data")) (decodes TWICE).
+  // Double-encoding %XX -> %25XX makes v16 receive clean ASCII and decode each byte exactly ONCE.
+  // v17 exposes fw:"v17" and parses raw POST body directly in a single pass.
   const useV16Compat = (wifiPrinterFw !== 'v17');
 
+  // Safe chunk limits so ESP32 WebServer never drops the body (400 "empty body") or resets TCP.
+  // Also auto-retries with half-size chunks if the ESP32 ever rejects a chunk with HTTP 400 "empty body".
   function buildWifiChunks(byteSlice, maxEncodedLen, hardMaxEncodedLen) {
     const out = [];
     let buf = '';
     let rawStart = 0;
     let rawLength = 0;
+    let hasNullByte = false;
+    let hasHighByte = false;
 
     for (let i = 0; i < byteSlice.length; i++) {
       const b = byteSlice[i];
@@ -8764,14 +8988,20 @@ async function sendWifiData(data) {
           body: 'data=' + buf,
           rawSlice: byteSlice.subarray(rawStart, rawStart + rawLength),
           rawLength,
+          hasNullByte,
+          hasHighByte,
           useRawPlain: !useV16Compat
         });
         buf = token;
         rawStart = i;
         rawLength = 1;
+        hasNullByte = b === 0x00;
+        hasHighByte = b >= 0x80;
       } else {
         buf += token;
         rawLength += 1;
+        if (b === 0x00) hasNullByte = true;
+        if (b >= 0x80) hasHighByte = true;
       }
     }
     if (buf.length > 0) {
@@ -8779,6 +9009,8 @@ async function sendWifiData(data) {
         body: 'data=' + buf,
         rawSlice: byteSlice.subarray(rawStart, rawStart + rawLength),
         rawLength,
+        hasNullByte,
+        hasHighByte,
         useRawPlain: !useV16Compat
       });
     }
@@ -8789,15 +9021,19 @@ async function sendWifiData(data) {
     try {
       await postWifiChunk(chunk.body, idx, total, chunk);
     } catch (err) {
-      if (/HTTP 400:\s*empty body/i.test(err?.message || '') && depth < 3 && chunk.rawLength > 80) {
+      const isEmptyBody400 = /HTTP 400:\s*empty body/i.test(err?.message || '');
+      if (isEmptyBody400 && depth < 3 && chunk.rawLength > 80) {
         const mid = Math.floor(chunk.rawSlice.length / 2);
         const subChunks = [
           ...buildWifiChunks(chunk.rawSlice.subarray(0, mid), 600, 800),
           ...buildWifiChunks(chunk.rawSlice.subarray(mid), 600, 800)
         ];
+        console.warn(`ESP32 returned 400 empty body; splitting chunk ${idx + 1}/${total} into ${subChunks.length} smaller parts`);
         for (let s = 0; s < subChunks.length; s++) {
           await sendChunkWithAdaptiveRetry(subChunks[s], s, subChunks.length, depth + 1);
-          if (s + 1 < subChunks.length) await new Promise(r => setTimeout(r, 15));
+          if (s + 1 < subChunks.length) {
+            await new Promise(resolve => setTimeout(resolve, 15));
+          }
         }
         return;
       }
@@ -8805,11 +9041,17 @@ async function sendWifiData(data) {
     }
   }
 
-  const chunks = buildWifiChunks(bytes, useV16Compat ? 1450 : 3200, useV16Compat ? 1750 : 3600);
+  const MAX_ENCODED_LEN = useV16Compat ? 1100 : 1800;
+  const HARD_MAX_ENCODED_LEN = useV16Compat ? 1350 : 2100;
+  const chunks = buildWifiChunks(bytes, MAX_ENCODED_LEN, HARD_MAX_ENCODED_LEN);
+
   isWifiPrinting = true;
   try {
     for (let c = 0; c < chunks.length; c++) {
       await sendChunkWithAdaptiveRetry(chunks[c], c, chunks.length);
+      if (c + 1 < chunks.length) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
     }
   } finally {
     isWifiPrinting = false;
@@ -8821,6 +9063,55 @@ async function sendWifiData(data) {
   return true;
 }
 
+async function tryAutoConnectPrinter() {
+  if (printerMode !== 'wifi') return false;
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3000);
+    const res = await fetch(`${ESP32_PRINTER_URL}/status`, {
+      signal: controller.signal,
+      cache: 'no-store'
+    });
+    clearTimeout(timeoutId);
+    wifiMixedContentBlockDetected = false;
+    const status = await res.json();
+    wifiPrinterFw = status.fw || 'v16';
+    if (status.pin) wifiPrinterPin = String(status.pin);
+
+    if (status.bt_connected === true) {
+      wifiPrinterConnected = true;
+      activePrinterMode = 'wifi';
+      wifiPrinterMac = status.mac || wifiPrinterMac || '';
+      wifiPrinterName = (status.name && status.name !== '(no name)' ? status.name.trim() : '') || getSavedPrinterName(wifiPrinterMac) || wifiPrinterName || 'WiFi Printer';
+      syncPrinterAPI();
+      startPrinterHealthCheck();
+      return true;
+    }
+
+    const connRes = await fetch(`${ESP32_PRINTER_URL}/bt/connect`, {
+      method: 'POST',
+      cache: 'no-store'
+    });
+    const connData = await connRes.json();
+    if (connData.ok) {
+      wifiPrinterConnected = true;
+      activePrinterMode = 'wifi';
+      wifiPrinterMac = connData.mac || '';
+      wifiPrinterName = (connData.name && connData.name !== '(no name)' ? connData.name.trim() : '') || getSavedPrinterName(wifiPrinterMac) || wifiPrinterName || 'WiFi Printer';
+      syncPrinterAPI();
+      startPrinterHealthCheck();
+      return true;
+    }
+  } catch (err) {
+    if (isMixedContentEsp32Url(ESP32_PRINTER_URL) && isNetworkFetchError(err)) {
+      wifiMixedContentBlockDetected = true;
+      updatePrinterStatusUI();
+    }
+    console.log('WiFi printer not available at startup:', err.message);
+  }
+  return false;
+}
+
 async function savePrinterIp() {
   const input = document.getElementById('esp32PrinterIpInput');
   if (!input) return;
@@ -8830,9 +9121,12 @@ async function savePrinterIp() {
     return;
   }
   const normalized = normalizeEsp32Url(raw);
-  if (wifiPrinterConnected) await disconnectWifiPrinter();
+  if (wifiPrinterConnected) {
+    await disconnectWifiPrinter();
+  }
   ESP32_PRINTER_URL = normalized;
   wifiPrinterFw = '';
+  wifiMixedContentBlockDetected = false;
   localStorage.setItem('esp32_printer_ip', normalized);
   input.value = normalized.replace(/^https?:\/\//i, '');
   syncPrinterAPI();
@@ -8844,7 +9138,10 @@ async function handleAutoConnectWifi() {
     await connectWifiPrinter();
     await showAlertModal('Connected', `WiFi printer ready: ${wifiPrinterName || wifiPrinterMac || 'Connected'}`);
   } catch (err) {
-    await showAlertModal('Connection Failed', `Could not connect to WiFi printer.\n\n${err.message}`);
+    await showAlertModal(
+      'Connection Failed',
+      `Could not connect to WiFi printer.\n\n${err.message}\n\nMake sure the ESP32 is powered and on the same WiFi.`
+    );
   }
 }
 
@@ -8855,118 +9152,73 @@ async function handleScanPrinters() {
 
   if (scanBtn) scanBtn.disabled = true;
   results.style.display = 'block';
-  results.innerHTML = `<div style="text-align:center;padding:18px;color:#64748b;">Scanning for Bluetooth printers via ESP32...</div>`;
+  results.innerHTML = `
+    <div style="text-align: center; padding: 18px; color: #64748b;">
+      <div>Scanning for Bluetooth printers via ESP32...</div>
+      <div style="font-size: 0.82rem; margin-top: 4px;">This may take 10–20 seconds</div>
+    </div>
+  `;
 
   try {
-    try {
-      const stCtrl = new AbortController();
-      const stTimer = setTimeout(() => stCtrl.abort(), 2000);
-      try {
-        const stRes = await fetch(`${ESP32_PRINTER_URL}/status`, { signal: stCtrl.signal, cache: 'no-store' });
-        if (stRes.ok) {
-          const stData = await stRes.json();
-          if (stData.fw) wifiPrinterFw = stData.fw;
-          if (stData.pin) wifiPrinterPin = String(stData.pin);
-          refreshPrinterModeUI();
-        }
-      } finally {
-        clearTimeout(stTimer);
-      }
-    } catch (e) {}
-
     const res = await fetch(`${ESP32_PRINTER_URL}/bt/scan`, { cache: 'no-store' });
+    wifiMixedContentBlockDetected = false;
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || 'Scan failed');
-    const rawDevices = data.devices || [];
+    const devices = data.devices || [];
 
-    if (rawDevices.length === 0) {
-      results.innerHTML = `<div style="text-align:center;padding:18px;color:#64748b;">No devices found. Make sure the printer is ON and nearby.</div>`;
+    if (devices.length === 0) {
+      results.innerHTML = `
+        <div style="text-align: center; padding: 18px; color: #64748b;">
+          <div>No devices found</div>
+          <div style="font-size: 0.82rem;">Make sure the printer is ON and nearby</div>
+        </div>
+      `;
       return;
     }
 
-    const devices = [...rawDevices].sort((a, b) => {
-      const aMac = a.real_mac || a.mac || '';
-      const bMac = b.real_mac || b.mac || '';
-      const aPrinter = (a.is_printer || a.device_type === 'Printer' || !!getSavedPrinterName(aMac)) ? 1 : 0;
-      const bPrinter = (b.is_printer || b.device_type === 'Printer' || !!getSavedPrinterName(bMac)) ? 1 : 0;
-      if (bPrinter !== aPrinter) return bPrinter - aPrinter;
-      const aNamed = (a.name && a.name !== '(no name)') ? 1 : 0;
-      const bNamed = (b.name && b.name !== '(no name)') ? 1 : 0;
-      if (bNamed !== aNamed) return bNamed - aNamed;
-      return Number(b.rssi ?? -999) - Number(a.rssi ?? -999);
-    });
-
-    let html = `<div style="font-size:0.8rem;font-weight:600;color:#475569;margin-bottom:8px;">Found ${devices.length} device${devices.length > 1 ? 's' : ''}</div>`;
+    let html = `<div style="font-size: 0.8rem; font-weight: 600; color: #475569; margin-bottom: 8px; padding: 0 4px;">Found ${devices.length} device${devices.length > 1 ? 's' : ''}</div>`;
     devices.forEach(dev => {
       const mac = dev.real_mac || dev.mac || 'N/A';
       const savedCustom = getSavedPrinterName(mac);
       const rawName = (dev.name && dev.name !== '(no name)') ? dev.name.trim() : '';
       const displayName = rawName || savedCustom || '(no name)';
-      const deviceType = (dev.device_type || '').trim();
-      const isPrinter = !!(dev.is_printer || deviceType === 'Printer' || savedCustom);
+      const isPrinter = !!(dev.is_printer || savedCustom);
+      const bg = isPrinter ? '#f0fdf4' : '#f8fafc';
+      const border = isPrinter ? '#10b981' : '#e2e8f0';
       const badge = isPrinter
-        ? '<span class="printer-scan-badge" style="background:#10b981;color:#fff;font-size:0.65rem;padding:2px 8px;border-radius:8px;font-weight:700;">PRINTER</span>'
-        : `<span class="printer-scan-badge" style="background:#64748b;color:#fff;font-size:0.65rem;padding:2px 8px;border-radius:8px;font-weight:600;">${escapeHtml((deviceType || 'UNKNOWN').toUpperCase())}</span>`;
-      const getNameBtnHtml = !rawName
-        ? `<button type="button" class="printer-action-btn printer-btn-neutral printer-resolve-name-btn" data-mac="${escapeHtml(mac)}" style="padding:7px 10px;border-radius:999px;font-size:0.78rem;">🔍 Get Name</button>`
-        : '';
+        ? '<span style="background:#10b981;color:#fff;font-size:0.65rem;padding:2px 8px;border-radius:8px;font-weight:700;">PRINTER</span>'
+        : '<span style="background:#94a3b8;color:#fff;font-size:0.65rem;padding:2px 8px;border-radius:8px;font-weight:600;">UNKNOWN</span>';
+      const rssi = dev.rssi ?? 'N/A';
 
       html += `
-        <div class="printer-scan-row" data-device-mac="${escapeHtml(mac)}" style="display:flex;justify-content:space-between;align-items:center;
-          background:${isPrinter ? '#f0fdf4' : '#f8fafc'};border:2px solid ${isPrinter ? '#10b981' : '#e2e8f0'};border-radius:12px;
+        <div style="display:flex;justify-content:space-between;align-items:center;
+          background:${bg};border:2px solid ${border};border-radius:12px;
           padding:10px 14px;margin-bottom:8px;gap:10px;flex-wrap:wrap;">
           <div style="flex:1;min-width:140px;">
-            <div style="font-weight:600;font-size:0.9rem;"><span class="printer-scan-name-text">${escapeHtml(displayName)}</span> ${badge}</div>
+            <div style="font-weight:600;font-size:0.9rem;">${escapeHtml(displayName)} ${badge}</div>
             <div style="font-family:monospace;font-size:0.78rem;color:#2563eb;">${escapeHtml(mac)}</div>
-            <div style="font-size:0.74rem;color:#64748b;">${escapeHtml(String(dev.rssi ?? 'N/A'))} dBm</div>
+            <div style="font-size:0.74rem;color:#64748b;">${escapeHtml(String(rssi))} dBm</div>
           </div>
-          <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
-            ${getNameBtnHtml}
-            <button type="button" class="printer-action-btn printer-btn-primary printer-pair-select-btn"
-                    data-mac="${escapeHtml(mac)}" data-name="${escapeHtml(rawName || savedCustom || '')}"
-                    style="padding:7px 14px;border-radius:999px;font-size:0.82rem;">Pair</button>
-          </div>
+          <button type="button" class="printer-action-btn printer-btn-primary printer-pair-select-btn"
+                  data-mac="${escapeHtml(mac)}" data-name="${escapeHtml(rawName || savedCustom || '')}"
+                  style="padding:7px 14px;border-radius:999px;font-size:0.82rem;">
+            Pair
+          </button>
         </div>
       `;
     });
     results.innerHTML = html;
   } catch (err) {
-    results.innerHTML = `<div style="text-align:center;padding:18px;color:#dc2626;">Scan failed: ${escapeHtml(err.message)}</div>`;
+    const friendlyMsg = formatWifiFetchError(err, 'Scan failed');
+    results.innerHTML = `
+      <div style="text-align: center; padding: 18px; color: #dc2626;">
+        <div style="font-weight:600;">Scan failed</div>
+        <div style="font-size: 0.82rem; margin-top:4px;">${escapeHtml(friendlyMsg)}</div>
+      </div>
+    `;
   } finally {
     if (scanBtn) scanBtn.disabled = false;
-  }
-}
-
-async function resolveScannedPrinterName(mac, btnEl) {
-  if (!mac || mac === 'N/A') return;
-  const origText = btnEl ? btnEl.textContent : '';
-  if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳...'; }
-  try {
-    const res = await fetch(`${ESP32_PRINTER_URL}/bt/name?mac=${encodeURIComponent(mac)}`, { cache: 'no-store' });
-    if (res.status === 404) {
-      if (btnEl) { btnEl.textContent = 'Need v17'; btnEl.disabled = false; }
-      await showAlertModal('Firmware Update Needed', 'Flash Firmware v17 (.ino) onto your ESP32 to enable /bt/name lookup.');
-      return;
-    }
-    const data = await res.json().catch(() => ({}));
-    const resolved = (data.name && data.name !== '(no name)') ? String(data.name).trim() : '';
-    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    if (!resolved) {
-      if (btnEl) { btnEl.textContent = 'No reply'; btnEl.disabled = false; }
-      return;
-    }
-    savePrinterName(mac, resolved);
-    const row = btnEl?.closest('.printer-scan-row');
-    if (row) {
-      const nameSpan = row.querySelector('.printer-scan-name-text');
-      if (nameSpan) nameSpan.textContent = resolved;
-      const pairBtn = row.querySelector('.printer-pair-select-btn');
-      if (pairBtn) pairBtn.dataset.name = resolved;
-      if (btnEl) btnEl.remove();
-    }
-  } catch (err) {
-    if (btnEl) { btnEl.textContent = origText || '🔍 Get Name'; btnEl.disabled = false; }
   }
 }
 
@@ -8975,7 +9227,9 @@ function getSavedPrinterName(mac) {
   try {
     const map = JSON.parse(localStorage.getItem('printerCustomNames') || '{}');
     return (map[mac.toUpperCase()] || '').trim();
-  } catch (e) { return ''; }
+  } catch (e) {
+    return '';
+  }
 }
 
 function savePrinterName(mac, name) {
@@ -9002,19 +9256,25 @@ function selectPrinterForPair(mac, name) {
     pinEl.value = wifiPrinterPin || '0000';
     section.dataset.mac = mac;
     section.dataset.name = resolved || '';
+    section.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 }
 
 async function confirmManualPair() {
   const section = document.getElementById('manualPairSection');
-  if (!section || !section.dataset.mac) return;
+  if (!section || !section.dataset.mac) {
+    await showAlertModal('Error', 'No printer selected.');
+    return;
+  }
   const mac = section.dataset.mac;
   const customLabel = (document.getElementById('manualPairNameInput')?.value || '').trim();
   const name = customLabel || section.dataset.name || getSavedPrinterName(mac) || 'BT Printer';
   const pin = (document.getElementById('manualPairPin')?.value || '').trim() || '0000';
 
+  setPrinterModalStatus('🔄', 'Pairing...', `${name} with PIN ${pin}`, '#f59e0b');
   const confirmBtn = document.getElementById('confirmManualPairBtn');
   if (confirmBtn) confirmBtn.disabled = true;
+
   try {
     const res = await fetch(`${ESP32_PRINTER_URL}/bt/pair`, {
       method: 'POST',
@@ -9022,59 +9282,98 @@ async function confirmManualPair() {
       body: JSON.stringify({ mac, name, pin }),
       cache: 'no-store'
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.ok) throw new Error(data.error || `/bt/pair returned HTTP ${res.status}`);
+    const rawPairText = await res.text();
+    wifiMixedContentBlockDetected = false;
+    let data = {};
+    try { data = JSON.parse(rawPairText); } catch (e) {}
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || `/bt/pair returned HTTP ${res.status}`);
+    }
 
     if (btPrinterConnected) disconnectBluetoothPrinter();
     wifiPrinterConnected = true;
     activePrinterMode = 'wifi';
     wifiPrinterMac = data.mac || mac;
-    const serverName = (data.name && data.name !== '(no name)' && data.name !== 'BT Printer') ? data.name.trim() : '';
-    wifiPrinterName = customLabel || serverName || section.dataset.name || getSavedPrinterName(wifiPrinterMac) || 'BT Printer';
+    const serverName = (data.name && data.name !== '(no name)') ? data.name.trim() : '';
+    wifiPrinterName = serverName || name;
     savePrinterName(wifiPrinterMac, wifiPrinterName);
     wifiPrinterPin = data.pin || pin;
     syncPrinterAPI();
     startPrinterHealthCheck();
     section.style.display = 'none';
     section.dataset.mac = '';
-    await showAlertModal('Paired & Connected', `Successfully paired with ${wifiPrinterName}\nMAC: ${wifiPrinterMac}`);
+
+    await showAlertModal(
+      'Paired & Connected',
+      `Successfully paired with ${wifiPrinterName}\n\nMAC: ${wifiPrinterMac}\n\nThe ESP32 will auto-connect to this printer on boot.`
+    );
   } catch (err) {
-    await showAlertModal('Pair Failed', err.message);
+    const friendlyMsg = formatWifiFetchError(err, 'Pair failed');
+    setPrinterModalStatus('❌', 'Pair Failed', friendlyMsg, '#ef4444');
+    await showAlertModal('Pair Failed', `${friendlyMsg}\n\nCheck the PIN and try again.`);
   } finally {
     if (confirmBtn) confirmBtn.disabled = false;
   }
 }
 
 async function handleForgetPrinter() {
-  const confirmed = await showConfirmModal('Forget Saved Printer', '<p>Clear saved Bluetooth printer MAC from ESP32?</p>');
+  const confirmed = await showConfirmModal(
+    'Forget Saved Printer',
+    '<p>This will clear the saved Bluetooth printer MAC from the ESP32 bridge.</p>'
+  );
   if (!confirmed) return;
+
+  setPrinterModalStatus('🔄', 'Forgetting...', 'Clearing saved printer from ESP32', '#ef4444');
   try {
-    await fetch(`${ESP32_PRINTER_URL}/bt/disconnect`, { method: 'POST', cache: 'no-store' }).catch(() => {});
-    const res = await fetch(`${ESP32_PRINTER_URL}/bt/forget`, { method: 'POST', cache: 'no-store' });
-    if (!res.ok) throw new Error(`/bt/forget returned HTTP ${res.status}`);
+    try {
+      await fetch(`${ESP32_PRINTER_URL}/bt/disconnect`, { method: 'POST', cache: 'no-store' });
+    } catch (e) {}
+
+    const forgetRes = await fetch(`${ESP32_PRINTER_URL}/bt/forget`, {
+      method: 'POST',
+      cache: 'no-store'
+    });
+    if (!forgetRes.ok) {
+      throw new Error(`/bt/forget returned HTTP ${forgetRes.status}`);
+    }
+
+    wifiMixedContentBlockDetected = false;
     wifiPrinterConnected = false;
     wifiPrinterMac = '';
     wifiPrinterName = '';
     if (activePrinterMode === 'wifi') activePrinterMode = null;
     stopPrinterHealthCheck();
     syncPrinterAPI();
-    await showAlertModal('Forgotten', 'Saved printer cleared from ESP32 bridge.');
+
+    await showAlertModal('Forgotten', 'Saved printer has been cleared from the ESP32 bridge.');
   } catch (err) {
-    await showAlertModal('Error', err.message);
+    const friendlyMsg = formatWifiFetchError(err, 'Could not reach ESP32');
+    setPrinterModalStatus('❌', 'Forget Failed', friendlyMsg, '#ef4444');
+    await showAlertModal('Error', `Failed to forget printer: ${friendlyMsg}`);
   }
 }
 
 async function handleResetEsp32Wifi() {
-  const confirmed = await showConfirmModal('Reset ESP32 WiFi?', '<p>Clear WiFi credentials on ESP32 and restart into AP setup mode?</p>');
+  const confirmed = await showConfirmModal(
+    'Reset ESP32 WiFi?',
+    '<p>This clears saved WiFi credentials on the ESP32 and restarts it into AP setup mode (<strong>UL-POS PRINTER AUTOCONNECT</strong> at <code>192.168.4.1</code>).</p>'
+  );
   if (!confirmed) return;
-  await fetch(`${ESP32_PRINTER_URL}/wifi/reset`, { method: 'POST', cache: 'no-store' }).catch(() => {});
-  wifiPrinterConnected = false;
-  wifiPrinterMac = '';
-  wifiPrinterName = '';
-  if (activePrinterMode === 'wifi') activePrinterMode = null;
-  stopPrinterHealthCheck();
-  syncPrinterAPI();
-  await showAlertModal('ESP32 Restarting', 'Connect to "UL-POS PRINTER AUTOCONNECT" and open http://192.168.4.1.');
+
+  try {
+    await fetch(`${ESP32_PRINTER_URL}/wifi/reset`, { method: 'POST', cache: 'no-store' });
+    wifiMixedContentBlockDetected = false;
+    wifiPrinterConnected = false;
+    wifiPrinterMac = '';
+    wifiPrinterName = '';
+    if (activePrinterMode === 'wifi') activePrinterMode = null;
+    stopPrinterHealthCheck();
+    syncPrinterAPI();
+    await showAlertModal('ESP32 Restarting', 'WiFi credentials cleared. Connect to "UL-POS PRINTER AUTOCONNECT" and open http://192.168.4.1 to set up WiFi.');
+  } catch (err) {
+    const friendlyMsg = formatWifiFetchError(err, 'Could not reach ESP32.');
+    await showAlertModal('Reset Failed', friendlyMsg);
+  }
 }
 
 // ---- Bluetooth (Direct Web Bluetooth) Functions ----
@@ -9088,14 +9387,14 @@ function handleBtDisconnected() {
 
 async function connectBluetoothPrinter() {
   if (!navigator.bluetooth) {
-    const msg = 'Web Bluetooth is not supported in this browser.';
+    const msg = 'Web Bluetooth is not supported in this browser. Try Chrome/Edge or switch to WiFi mode.';
     setPrinterModalStatus('⚠️', 'Bluetooth Unavailable', msg, '#f97316');
     throw new Error(msg);
   }
 
   const connectBtn = document.getElementById('connectPrinterModalBtn');
   if (connectBtn) connectBtn.disabled = true;
-  setPrinterModalStatus('🔍', 'Scanning Bluetooth...', 'Select your thermal printer', '#3b82f6');
+  setPrinterModalStatus('🔍', 'Scanning Bluetooth...', 'Select your thermal printer from the browser prompt', '#3b82f6');
 
   try {
     const device = await navigator.bluetooth.requestDevice({
@@ -9107,7 +9406,9 @@ async function connectBluetoothPrinter() {
       ]
     });
 
-    if (btPrinterDevice) btPrinterDevice.removeEventListener('gattserverdisconnected', handleBtDisconnected);
+    if (btPrinterDevice) {
+      btPrinterDevice.removeEventListener('gattserverdisconnected', handleBtDisconnected);
+    }
     btPrinterDevice = device;
     btPrinterDevice.addEventListener('gattserverdisconnected', handleBtDisconnected);
 
@@ -9124,18 +9425,22 @@ async function connectBluetoothPrinter() {
       }
       if (foundChar) break;
     }
-    if (!foundChar) throw new Error('No writable Bluetooth characteristic found');
+    if (!foundChar) throw new Error('No writable Bluetooth characteristic found on this device');
 
     if (wifiPrinterConnected) await disconnectWifiPrinter();
+
     printerCharacteristic = foundChar;
     btPrinterConnected = true;
     btPrinterName = device.name || 'Bluetooth Printer';
     activePrinterMode = 'bluetooth';
     syncPrinterAPI();
-    document.getElementById('printerModal').style.display = 'none';
+
+    const modal = document.getElementById('printerModal');
+    if (modal) modal.style.display = 'none';
     return true;
   } catch (err) {
     setPrinterModalStatus('❌', 'Bluetooth Failed', err.message || 'Could not connect', '#ef4444');
+    console.error('Bluetooth connect error:', err);
     throw err;
   } finally {
     if (connectBtn) connectBtn.disabled = false;
@@ -9148,7 +9453,9 @@ function disconnectBluetoothPrinter() {
     btPrinterDevice = null;
   }
   if (gattServer) {
-    try { if (gattServer.connected) gattServer.disconnect(); } catch (e) {}
+    try {
+      if (gattServer.connected) gattServer.disconnect();
+    } catch (e) {}
     gattServer = null;
   }
   printerCharacteristic = null;
@@ -9160,10 +9467,10 @@ function disconnectBluetoothPrinter() {
 async function sendBluetoothChunkedData(data, chunkSize = 500) {
   if (!printerCharacteristic) return false;
   const bytes = data instanceof Uint8Array ? data : new TextEncoder().encode(String(data));
-  let useWithoutResponse = !!printerCharacteristic.properties.writeWithoutResponse && typeof printerCharacteristic.writeValueWithoutResponse === 'function';
+  const useWithoutResponse = !printerCharacteristic.properties.write && printerCharacteristic.properties.writeWithoutResponse;
 
   async function writeChunk(chunk) {
-    if (useWithoutResponse) {
+    if (useWithoutResponse && printerCharacteristic.writeValueWithoutResponse) {
       await printerCharacteristic.writeValueWithoutResponse(chunk);
     } else if (printerCharacteristic.writeValueWithResponse) {
       await printerCharacteristic.writeValueWithResponse(chunk);
@@ -9172,30 +9479,21 @@ async function sendBluetoothChunkedData(data, chunkSize = 500) {
     }
   }
 
-  let effectiveChunkSize = useWithoutResponse ? Math.min(chunkSize, 180) : chunkSize;
-  const chunkDelayMs = useWithoutResponse ? 5 : 2;
+  let effectiveChunkSize = useWithoutResponse ? Math.min(chunkSize, 200) : chunkSize;
+  const chunkDelayMs = useWithoutResponse ? 12 : 18;
   let offset = 0;
   while (offset < bytes.length) {
     const chunk = bytes.slice(offset, offset + effectiveChunkSize);
     try {
       await writeChunk(chunk);
+      await new Promise(resolve => setTimeout(resolve, chunkDelayMs));
       offset += effectiveChunkSize;
-      if (offset < bytes.length && chunkDelayMs > 0) {
-        await new Promise(resolve => setTimeout(resolve, chunkDelayMs));
-      }
     } catch (err) {
-      if (effectiveChunkSize > 100 && /length|size|gatt|mtu|exceed|invalid/i.test(err.message)) {
+      if (effectiveChunkSize > 100 && err?.message && /length|size|gatt/i.test(err.message)) {
         effectiveChunkSize = 100;
         continue;
       }
-      if (effectiveChunkSize > 20 && /length|size|gatt|mtu|exceed|invalid/i.test(err.message)) {
-        effectiveChunkSize = 20;
-        continue;
-      }
-      if (useWithoutResponse && (printerCharacteristic.properties.write || printerCharacteristic.writeValueWithResponse)) {
-        useWithoutResponse = false;
-        continue;
-      }
+      console.error('BLE chunk write failed:', err);
       throw err;
     }
   }
@@ -9204,10 +9502,10 @@ async function sendBluetoothChunkedData(data, chunkSize = 500) {
 
 // ---- Unified Dual-Mode Interface ----
 async function connectPrinter() {
-  if (printerMode === "wifi") {
-    return await connectWifiPrinter();
+  if (printerMode === 'wifi') {
+    return connectWifiPrinter();
   }
-  return await connectBluetoothPrinter();
+  return connectBluetoothPrinter();
 }
 
 async function disconnectPrinter() {
@@ -9218,13 +9516,18 @@ async function disconnectPrinter() {
 }
 
 async function handleDisconnectPrinter() {
+  setPrinterModalStatus('🔄', 'Disconnecting...', 'Please wait', '#f59e0b');
   await disconnectPrinter();
   await showAlertModal('Disconnected', 'Printer has been disconnected.');
 }
 
 async function sendChunkedData(data, chunkSize = 500) {
-  if (activePrinterMode === 'wifi' && wifiPrinterConnected) return sendWifiData(data);
-  if (activePrinterMode === 'bluetooth' && btPrinterConnected && printerCharacteristic) return sendBluetoothChunkedData(data, chunkSize);
+  if (activePrinterMode === 'wifi' && wifiPrinterConnected) {
+    return sendWifiData(data);
+  }
+  if (activePrinterMode === 'bluetooth' && btPrinterConnected && printerCharacteristic) {
+    return sendBluetoothChunkedData(data, chunkSize);
+  }
   throw new Error('No printer connected');
 }
 
@@ -9234,291 +9537,337 @@ async function openCashDrawer() {
     return false;
   }
   try {
-    await sendChunkedData(new Uint8Array([0x1B, 0x70, 0x00, 0x19, 0xFA]), 64);
+    const drawerCommand = new Uint8Array([0x1B, 0x70, 0x00, 0x19, 0xFA]);
+    await sendChunkedData(drawerCommand, 64);
     return true;
   } catch (err) {
     console.error(err);
-    await showAlertModal('Drawer Error', err?.message || 'Failed to open drawer.');
+    await showAlertModal('Drawer Error', `Failed to open drawer: ${err.message || 'Check connection.'}`);
     return false;
   }
 }
 
-// ---- Receipt Logo Upload & ESC/POS Thermal Raster Engine ----
-const RECEIPT_LOGO_DATA_KEY = 'pos_receipt_logo_data_url';
-const RECEIPT_LOGO_ENABLED_KEY = 'pos_receipt_logo_enabled';
-const RECEIPT_LOGO_WIDTH_KEY = 'pos_receipt_logo_width_pct';
-const RECEIPT_LOGO_DARKNESS_KEY = 'pos_receipt_logo_darkness';
-const RECEIPT_LOGO_MODE_KEY = 'pos_receipt_logo_mode';
-const RECEIPT_LOGO_ALIGN_KEY = 'pos_receipt_logo_align';
-let receiptLogoRasterCache = null;
+// ==================== RECEIPT HEADER LOGO (ESC/POS GS v 0) ====================
+
+const RECEIPT_LOGO_KEYS = {
+  dataUrl: 'receiptLogoDataUrl',
+  enabled: 'receiptLogoEnabled',
+  fastMode: 'receiptLogoFastMode',
+  width: 'receiptLogoWidth',
+  threshold: 'receiptLogoThreshold',
+  dither: 'receiptLogoDither',
+  showText: 'receiptLogoShowText'
+};
+
+let _receiptLogoCache = { key: '', commands: null, width: 0, height: 0, rawBytes: 0 };
 
 function getReceiptLogoSettings() {
-  const widthPct = Math.min(100, Math.max(20, parseInt(localStorage.getItem(RECEIPT_LOGO_WIDTH_KEY) || '50', 10) || 50));
-  const darkness = Math.min(210, Math.max(50, parseInt(localStorage.getItem(RECEIPT_LOGO_DARKNESS_KEY) || '128', 10) || 128));
-  const mode = localStorage.getItem(RECEIPT_LOGO_MODE_KEY) === 'crisp' ? 'crisp' : 'dither';
-  const rawAlign = localStorage.getItem(RECEIPT_LOGO_ALIGN_KEY);
-  const align = (rawAlign === 'left' || rawAlign === 'right') ? rawAlign : 'center';
-  return { widthPct, darkness, mode, align };
+  const paperSize = document.getElementById('paperSizeSelectModal')?.value || localStorage.getItem('printerPaperSize') || '58';
+  const maxPaperWidth = paperSize === '80' ? 576 : 384;
+  const rawWidth = parseInt(localStorage.getItem(RECEIPT_LOGO_KEYS.width) || '240', 10);
+  const width = Math.max(120, Math.min(maxPaperWidth, isNaN(rawWidth) ? 240 : rawWidth));
+  const rawThreshold = parseInt(localStorage.getItem(RECEIPT_LOGO_KEYS.threshold) || '140', 10);
+  const threshold = Math.max(40, Math.min(220, isNaN(rawThreshold) ? 140 : rawThreshold));
+  const fastMode = localStorage.getItem(RECEIPT_LOGO_KEYS.fastMode) === 'true';
+  const dither = localStorage.getItem(RECEIPT_LOGO_KEYS.dither) === 'true';
+  const showTextRaw = localStorage.getItem(RECEIPT_LOGO_KEYS.showText);
+  const showText = showTextRaw === null ? true : showTextRaw === 'true';
+  const enabledRaw = localStorage.getItem(RECEIPT_LOGO_KEYS.enabled);
+  const enabled = enabledRaw === null ? true : enabledRaw === 'true';
+  const dataUrl = localStorage.getItem(RECEIPT_LOGO_KEYS.dataUrl) || '';
+  return { paperSize, maxPaperWidth, width, threshold, fastMode, dither, showText, enabled, dataUrl };
 }
 
-function loadReceiptLogoImage(src) {
+function loadImageElement(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Failed to load logo image'));
+    img.onerror = () => reject(new Error('Could not decode image file.'));
     img.src = src;
   });
 }
 
-async function rasterizeLogoForThermal(dataUrl, paperSize = '58', settings = getReceiptLogoSettings()) {
-  const img = await loadReceiptLogoImage(dataUrl);
-  const maxDots = paperSize === '80' ? 576 : 384;
-  const maxHeight = paperSize === '80' ? 160 : 140;
-  let targetW = Math.round((maxDots * settings.widthPct) / 100);
-  targetW = Math.min(maxDots, Math.max(48, Math.floor(targetW / 8) * 8));
+async function generateEscPosLogoFromSettings(overrideSettings = null, previewCanvas = null) {
+  const settings = overrideSettings || getReceiptLogoSettings();
+  if (!settings.dataUrl) return null;
 
-  const rawW = Math.max(1, img.naturalWidth || img.width);
-  const rawH = Math.max(1, img.naturalHeight || img.height);
+  const cacheKey = [
+    settings.dataUrl.length,
+    settings.dataUrl.slice(-32),
+    settings.paperSize,
+    settings.width,
+    settings.threshold,
+    settings.fastMode ? 'F' : 'N',
+    settings.dither ? '1' : '0'
+  ].join('|');
 
-  // Auto-crop blank margins on all 4 sides so zero whitespace bytes are sent
-  const cropCanvas = document.createElement('canvas');
-  cropCanvas.width = rawW;
-  cropCanvas.height = rawH;
-  const cropCtx = cropCanvas.getContext('2d', { willReadFrequently: true });
-  cropCtx.fillStyle = '#FFFFFF';
-  cropCtx.fillRect(0, 0, rawW, rawH);
-  cropCtx.drawImage(img, 0, 0, rawW, rawH);
-  const rawPixels = cropCtx.getImageData(0, 0, rawW, rawH).data;
-  let minX = rawW, minY = rawH, maxX = -1, maxY = -1;
-  for (let y = 0; y < rawH; y++) {
-    for (let x = 0; x < rawW; x++) {
-      const idx = (y * rawW + x) * 4;
-      if (rawPixels[idx] < 245 || rawPixels[idx + 1] < 245 || rawPixels[idx + 2] < 245) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-  }
-  const hasCrop = maxX >= minX && maxY >= minY;
-  const sx = hasCrop ? minX : 0;
-  const sy = hasCrop ? minY : 0;
-  const sw = hasCrop ? (maxX - minX + 1) : rawW;
-  const sh = hasCrop ? (maxY - minY + 1) : rawH;
-
-  let outW = targetW;
-  let outH = Math.max(1, Math.round((sh * outW) / sw));
-  if (outH > maxHeight) {
-    const ratio = maxHeight / outH;
-    outH = maxHeight;
-    outW = Math.max(8, Math.floor((outW * ratio) / 8) * 8);
+  if (!previewCanvas && _receiptLogoCache.key === cacheKey && _receiptLogoCache.commands) {
+    return {
+      commands: _receiptLogoCache.commands,
+      width: _receiptLogoCache.width,
+      height: _receiptLogoCache.height,
+      rawBytes: _receiptLogoCache.rawBytes
+    };
   }
 
-  const offscreen = document.createElement('canvas');
-  offscreen.width = outW;
-  offscreen.height = outH;
-  const ctx = offscreen.getContext('2d', { willReadFrequently: true });
+  const img = await loadImageElement(settings.dataUrl);
+  const srcW = img.naturalWidth || img.width;
+  const srcH = img.naturalHeight || img.height;
+  if (!srcW || !srcH) return null;
+
+  // Target width rounded to multiple of 8 (ESC/POS raster byte boundary).
+  // In Fast mode, render at half resolution and send GS v 0 mode 0x03 (printer scales 2xW x 2xH = 4x fewer bytes).
+  const scaleFactor = settings.fastMode ? 0.5 : 1;
+  let targetW = Math.min(settings.width, settings.maxPaperWidth) * scaleFactor;
+  targetW = Math.max(8, Math.round(targetW / 8) * 8);
+  let targetH = Math.max(1, Math.round((srcH / srcW) * targetW));
+  const maxLogoH = Math.round(180 * scaleFactor);
+  if (targetH > maxLogoH) {
+    const scale = maxLogoH / targetH;
+    targetH = Math.max(1, maxLogoH);
+    targetW = Math.max(8, Math.round((targetW * scale) / 8) * 8);
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, outW, outH);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(cropCanvas, sx, sy, sw, sh, 0, 0, outW, outH);
+  ctx.fillRect(0, 0, targetW, targetH);
+  ctx.drawImage(img, 0, 0, targetW, targetH);
 
-  const imgData = ctx.getImageData(0, 0, outW, outH);
+  const imgData = ctx.getImageData(0, 0, targetW, targetH);
   const px = imgData.data;
-  const gray = new Float32Array(outW * outH);
-  const threshold = settings.darkness;
-  const useDither = settings.mode !== 'crisp';
 
-  for (let i = 0; i < outW * outH; i++) {
-    const idx = i * 4;
-    const lum = 0.299 * px[idx] + 0.587 * px[idx + 1] + 0.114 * px[idx + 2];
-    gray[i] = lum < 25 ? 0 : (lum > 235 ? 255 : lum);
+  // Convert RGBA (already composited onto white) to grayscale float buffer
+  const gray = new Float32Array(targetW * targetH);
+  for (let i = 0; i < targetW * targetH; i++) {
+    const o = i * 4;
+    gray[i] = 0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2];
   }
 
-  const widthBytes = outW >> 3;
-  const monoRows = [];
-  for (let y = 0; y < outH; y++) {
-    const rowBytes = new Uint8Array(widthBytes);
-    let hasInk = false;
-    for (let x = 0; x < outW; x++) {
-      const i = y * outW + x;
-      const oldVal = gray[i];
-      const newVal = oldVal < threshold ? 0 : 255;
-      if (useDither) {
+  const mono = new Uint8Array(targetW * targetH); // 1 = black dot, 0 = white
+  const threshold = settings.threshold;
+
+  if (settings.dither) {
+    // Floyd-Steinberg error diffusion for photos/gradients
+    for (let y = 0; y < targetH; y++) {
+      for (let x = 0; x < targetW; x++) {
+        const idx = y * targetW + x;
+        const oldVal = gray[idx];
+        const isBlack = oldVal < threshold;
+        mono[idx] = isBlack ? 1 : 0;
+        const newVal = isBlack ? 0 : 255;
         const err = oldVal - newVal;
-        if (x + 1 < outW) gray[i + 1] += err * (7 / 16);
-        if (y + 1 < outH) {
-          if (x > 0) gray[i + outW - 1] += err * (3 / 16);
-          gray[i + outW] += err * (5 / 16);
-          if (x + 1 < outW) gray[i + outW + 1] += err * (1 / 16);
+        if (x + 1 < targetW) gray[idx + 1] += err * 7 / 16;
+        if (y + 1 < targetH) {
+          if (x > 0) gray[idx + targetW - 1] += err * 3 / 16;
+          gray[idx + targetW] += err * 5 / 16;
+          if (x + 1 < targetW) gray[idx + targetW + 1] += err * 1 / 16;
         }
       }
-      gray[i] = newVal;
+    }
+  } else {
+    for (let i = 0; i < targetW * targetH; i++) {
+      mono[i] = gray[i] < threshold ? 1 : 0;
+    }
+  }
 
-      const pIdx = i * 4;
-      px[pIdx] = newVal;
-      px[pIdx + 1] = newVal;
-      px[pIdx + 2] = newVal;
-      px[pIdx + 3] = 255;
-
-      if (newVal === 0) {
-        rowBytes[x >> 3] |= (0x80 >> (x & 7));
-        hasInk = true;
+  // Trim empty top, bottom, left & right white margins (byte-aligned horizontally) to save bytes & paper
+  let topRow = 0;
+  let bottomRow = targetH - 1;
+  let leftCol = targetW - 1;
+  let rightCol = 0;
+  let foundInk = false;
+  for (let y = 0; y < targetH; y++) {
+    const rowStart = y * targetW;
+    for (let x = 0; x < targetW; x++) {
+      if (mono[rowStart + x]) {
+        if (!foundInk) topRow = y;
+        bottomRow = y;
+        if (x < leftCol) leftCol = x;
+        if (x > rightCol) rightCol = x;
+        foundInk = true;
       }
     }
-    monoRows.push({ bytes: rowBytes, hasInk });
   }
 
-  let firstInkRow = monoRows.findIndex(r => r.hasInk);
-  let lastInkRow = -1;
-  for (let r = monoRows.length - 1; r >= 0; r--) {
-    if (monoRows[r].hasInk) { lastInkRow = r; break; }
-  }
-  if (firstInkRow === -1) {
-    firstInkRow = 0;
-    lastInkRow = Math.min(monoRows.length - 1, 7);
-  }
-  const trimmedH = Math.max(1, lastInkRow - firstInkRow + 1);
+  const startY = foundInk ? topRow : 0;
+  const trimmedH = foundInk ? (bottomRow - topRow + 1) : targetH;
+  const startX = foundInk ? Math.floor(leftCol / 8) * 8 : 0;
+  const endX = foundInk ? Math.min(targetW, Math.ceil((rightCol + 1) / 8) * 8) : targetW;
+  const trimmedW = Math.max(8, endX - startX);
+  const widthBytes = trimmedW / 8;
 
-  const alignByte = settings.align === 'left' ? 0x00 : (settings.align === 'right' ? 0x02 : 0x01);
-  const xL = widthBytes & 0xFF;
-  const xH = (widthBytes >> 8) & 0xFF;
-  const yL = trimmedH & 0xFF;
-  const yH = (trimmedH >> 8) & 0xFF;
-  const commands = [0x1B, 0x61, alignByte, 0x1D, 0x76, 0x30, 0x00, xL, xH, yL, yH];
-  for (let r = firstInkRow; r <= lastInkRow; r++) {
-    const rb = monoRows[r].bytes;
-    for (let b = 0; b < rb.length; b++) commands.push(rb[b]);
+  // Render thermal B&W preview if canvas provided
+  if (previewCanvas) {
+    previewCanvas.width = trimmedW;
+    previewCanvas.height = trimmedH;
+    const pCtx = previewCanvas.getContext('2d');
+    const outData = pCtx.createImageData(trimmedW, trimmedH);
+    const outPx = outData.data;
+    for (let y = 0; y < trimmedH; y++) {
+      for (let x = 0; x < trimmedW; x++) {
+        const isBlack = mono[(startY + y) * targetW + (startX + x)] === 1;
+        const v = isBlack ? 15 : 255;
+        const o = (y * trimmedW + x) * 4;
+        outPx[o] = v;
+        outPx[o + 1] = v;
+        outPx[o + 2] = v;
+        outPx[o + 3] = 255;
+      }
+    }
+    pCtx.putImageData(outData, 0, 0);
   }
-  commands.push(0x0A, 0x1B, 0x61, 0x01);
 
-  ctx.putImageData(imgData, 0, 0);
-  const trimmedPreviewData = ctx.getImageData(0, firstInkRow, outW, trimmedH);
+  // Pack monochrome bitmap in smooth 24-row GS v 0 bands (fewer command headers & motor pauses).
+  // Mode 0x00 = normal 1x; Mode 0x03 = quadruple (2xW x 2xH hardware scale for 4x faster transfer).
+  const gsMode = settings.fastMode ? 0x03 : 0x00;
+  const commands = [0x1B, 0x61, 0x01]; // Center align
+  const bandHeight = settings.fastMode ? 32 : 24;
+  for (let bandY = 0; bandY < trimmedH; bandY += bandHeight) {
+    const h = Math.min(bandHeight, trimmedH - bandY);
+    commands.push(
+      0x1D, 0x76, 0x30, gsMode,
+      widthBytes & 0xFF, (widthBytes >> 8) & 0xFF,
+      h & 0xFF, (h >> 8) & 0xFF
+    );
+    for (let dy = 0; dy < h; dy++) {
+      const rowStart = (startY + bandY + dy) * targetW + startX;
+      for (let byteIdx = 0; byteIdx < widthBytes; byteIdx++) {
+        let b = 0;
+        const baseX = rowStart + byteIdx * 8;
+        for (let bit = 0; bit < 8; bit++) {
+          if (mono[baseX + bit]) {
+            b |= (1 << (7 - bit));
+          }
+        }
+        commands.push(b);
+      }
+    }
+  }
+  commands.push(0x0A); // Single feed after logo
 
-  return { commands, width: outW, height: trimmedH, previewData: trimmedPreviewData };
+  const displayW = settings.fastMode ? trimmedW * 2 : trimmedW;
+  const displayH = settings.fastMode ? trimmedH * 2 : trimmedH;
+  _receiptLogoCache = { key: cacheKey, commands, width: displayW, height: displayH, rawBytes: commands.length };
+  return { commands, width: displayW, height: displayH, rawBytes: commands.length };
 }
 
-async function buildReceiptLogoEscPosCommands(paperSize = '58') {
-  const enabled = localStorage.getItem(RECEIPT_LOGO_ENABLED_KEY) !== 'false';
-  const dataUrl = localStorage.getItem(RECEIPT_LOGO_DATA_KEY) || '';
-  if (!enabled || !dataUrl) return [];
+async function refreshReceiptLogoUI() {
   const settings = getReceiptLogoSettings();
-  const cacheKey = `${paperSize}|${settings.widthPct}|${settings.darkness}|${settings.mode}|${settings.align}|${dataUrl.length}|${dataUrl.slice(0, 48)}|${dataUrl.slice(-32)}`;
-  if (receiptLogoRasterCache && receiptLogoRasterCache.key === cacheKey) {
-    return receiptLogoRasterCache.commands;
-  }
-  try {
-    const raster = await rasterizeLogoForThermal(dataUrl, paperSize, settings);
-    receiptLogoRasterCache = { key: cacheKey, ...raster };
-    return raster.commands;
-  } catch (err) {
-    console.warn('Receipt logo rasterize failed:', err);
-    return [];
-  }
-}
+  const hasLogo = !!settings.dataUrl;
 
-async function refreshReceiptLogoPreview() {
-  const canvas = document.getElementById('receiptLogoPreviewCanvas');
-  const previewWrap = canvas?.parentElement;
-  const emptyText = document.getElementById('receiptLogoEmptyText');
+  const emptyHint = document.getElementById('receiptLogoEmptyHint');
+  const previewWrap = document.getElementById('receiptLogoPreviewWrap');
+  const controls = document.getElementById('receiptLogoControls');
   const removeBtn = document.getElementById('removeReceiptLogoBtn');
-  const toggleEl = document.getElementById('receiptLogoEnabledToggle');
   const widthSlider = document.getElementById('receiptLogoWidthSlider');
-  const widthValEl = document.getElementById('receiptLogoWidthValue');
-  const darknessSlider = document.getElementById('receiptLogoDarknessSlider');
-  const darknessValEl = document.getElementById('receiptLogoDarknessValue');
-  const modeSelect = document.getElementById('receiptLogoModeSelect');
-  const alignSelect = document.getElementById('receiptLogoAlignSelect');
-  const metaEl = document.getElementById('receiptLogoMetaText');
+  const widthVal = document.getElementById('receiptLogoWidthValue');
+  const threshSlider = document.getElementById('receiptLogoThresholdSlider');
+  const threshVal = document.getElementById('receiptLogoThresholdValue');
+  const enabledToggle = document.getElementById('receiptLogoEnabledToggle');
+  const fastModeToggle = document.getElementById('receiptLogoFastModeToggle');
+  const ditherToggle = document.getElementById('receiptLogoDitherToggle');
+  const showTextToggle = document.getElementById('receiptLogoShowTextToggle');
+  const previewCanvas = document.getElementById('receiptLogoPreviewCanvas');
+  const previewMeta = document.getElementById('receiptLogoPreviewMeta');
 
-  const dataUrl = localStorage.getItem(RECEIPT_LOGO_DATA_KEY) || '';
-  const enabled = localStorage.getItem(RECEIPT_LOGO_ENABLED_KEY) !== 'false';
-  const settings = getReceiptLogoSettings();
-  const paperSize = document.getElementById('paperSizeSelectModal')?.value || localStorage.getItem('printerPaperSize') || '58';
+  if (emptyHint) emptyHint.style.display = hasLogo ? 'none' : 'block';
+  if (previewWrap) previewWrap.classList.toggle('has-logo', hasLogo);
+  if (controls) controls.classList.toggle('has-logo', hasLogo);
+  if (removeBtn) removeBtn.style.display = hasLogo ? 'inline-flex' : 'none';
 
-  if (toggleEl) toggleEl.checked = enabled;
-  if (widthSlider) widthSlider.value = String(settings.widthPct);
-  if (widthValEl) widthValEl.textContent = `${settings.widthPct}%`;
-  if (darknessSlider) darknessSlider.value = String(settings.darkness);
-  if (darknessValEl) darknessValEl.textContent = String(settings.darkness);
-  if (modeSelect) modeSelect.value = settings.mode;
-  if (alignSelect) alignSelect.value = settings.align;
-  if (previewWrap) {
-    previewWrap.style.justifyContent = settings.align === 'left' ? 'flex-start' : (settings.align === 'right' ? 'flex-end' : 'center');
+  if (widthSlider) {
+    widthSlider.max = String(settings.maxPaperWidth);
+    widthSlider.value = String(settings.width);
   }
+  if (widthVal) widthVal.textContent = `${settings.width}px`;
+  if (threshSlider) threshSlider.value = String(settings.threshold);
+  if (threshVal) threshVal.textContent = String(settings.threshold);
+  if (enabledToggle) enabledToggle.checked = settings.enabled;
+  if (fastModeToggle) fastModeToggle.checked = settings.fastMode;
+  if (ditherToggle) ditherToggle.checked = settings.dither;
+  if (showTextToggle) showTextToggle.checked = settings.showText;
 
-  if (!dataUrl) {
-    if (canvas) canvas.style.display = 'none';
-    if (emptyText) emptyText.style.display = 'block';
-    if (removeBtn) removeBtn.style.display = 'none';
-    if (metaEl) metaEl.textContent = 'Thermal B&W preview (auto-fitted to 58mm / 80mm paper).';
-    return;
-  }
-
-  if (removeBtn) removeBtn.style.display = 'inline-flex';
-  try {
-    const raster = await rasterizeLogoForThermal(dataUrl, paperSize, settings);
-    const cacheKey = `${paperSize}|${settings.widthPct}|${settings.darkness}|${settings.mode}|${settings.align}|${dataUrl.length}|${dataUrl.slice(0, 48)}|${dataUrl.slice(-32)}`;
-    receiptLogoRasterCache = { key: cacheKey, ...raster };
-    if (widthValEl) widthValEl.textContent = `${settings.widthPct}% (${raster.width}px)`;
-    if (canvas) {
-      canvas.width = raster.width;
-      canvas.height = raster.height;
-      canvas.getContext('2d').putImageData(raster.previewData, 0, 0);
-      canvas.style.display = 'block';
-      canvas.style.opacity = enabled ? '1' : '0.4';
+  if (hasLogo && previewCanvas) {
+    try {
+      const result = await generateEscPosLogoFromSettings(settings, previewCanvas);
+      if (previewMeta && result) {
+        const kb = (result.rawBytes / 1024).toFixed(1);
+        const modeTag = settings.fastMode ? ' · Fast 2×' : '';
+        previewMeta.textContent = `Thermal preview: ${result.width}×${result.height}px (${kb} KB${modeTag}, ${settings.paperSize}mm)`;
+      }
+    } catch (err) {
+      console.error('Logo preview error:', err);
+      if (previewMeta) previewMeta.textContent = 'Could not render preview.';
     }
-    if (emptyText) emptyText.style.display = 'none';
-    if (metaEl) {
-      metaEl.textContent = `Thermal output: ${raster.width} × ${raster.height} px (${paperSize}mm · ${enabled ? 'Enabled' : 'Paused'})`;
-    }
-  } catch (err) {
-    if (canvas) canvas.style.display = 'none';
-    if (emptyText) emptyText.style.display = 'block';
-    if (metaEl) metaEl.textContent = 'Could not render saved logo preview.';
   }
 }
 
 async function handleReceiptLogoUpload(file) {
   if (!file) return;
-  if (!file.type || !file.type.startsWith('image/')) {
-    await showAlertModal('Invalid File', 'Please select an image file (PNG, JPG, WebP, or SVG).');
+  if (!file.type.startsWith('image/')) {
+    await showAlertModal('Invalid File', 'Please select a PNG, JPG, WebP, GIF, or SVG image.');
     return;
   }
+
   try {
     const rawDataUrl = await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(new Error('Failed to read image file'));
+      reader.onerror = () => reject(new Error('Failed to read image file.'));
       reader.readAsDataURL(file);
     });
-    const img = await loadReceiptLogoImage(rawDataUrl);
-    const srcW = Math.max(1, img.naturalWidth || img.width);
-    const srcH = Math.max(1, img.naturalHeight || img.height);
+
+    const img = await loadImageElement(rawDataUrl);
+    const srcW = img.naturalWidth || img.width;
+    const srcH = img.naturalHeight || img.height;
+    if (!srcW || !srcH) throw new Error('Image dimensions could not be determined.');
+
+    // Resize once for compact localStorage persistence while preserving crisp detail for 80mm printers
     const maxStoreW = 576;
-    const scale = srcW > maxStoreW ? (maxStoreW / srcW) : 1;
-    const normW = Math.max(8, Math.round(srcW * scale));
-    const normH = Math.max(8, Math.round(srcH * scale));
+    const maxStoreH = 384;
+    let outW = srcW;
+    let outH = srcH;
+    if (outW > maxStoreW) {
+      outH = Math.round((outH / outW) * maxStoreW);
+      outW = maxStoreW;
+    }
+    if (outH > maxStoreH) {
+      outW = Math.round((outW / outH) * maxStoreH);
+      outH = maxStoreH;
+    }
 
-    const normCanvas = document.createElement('canvas');
-    normCanvas.width = normW;
-    normCanvas.height = normH;
-    const normCtx = normCanvas.getContext('2d');
-    normCtx.fillStyle = '#FFFFFF';
-    normCtx.fillRect(0, 0, normW, normH);
-    normCtx.drawImage(img, 0, 0, normW, normH);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, outW);
+    canvas.height = Math.max(1, outH);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-    const compressedUrl = normCanvas.toDataURL('image/png');
-    localStorage.setItem(RECEIPT_LOGO_DATA_KEY, compressedUrl);
-    localStorage.setItem(RECEIPT_LOGO_ENABLED_KEY, 'true');
-    receiptLogoRasterCache = null;
-    await refreshReceiptLogoPreview();
+    const normalizedDataUrl = canvas.toDataURL('image/png');
+    localStorage.setItem(RECEIPT_LOGO_KEYS.dataUrl, normalizedDataUrl);
+    _receiptLogoCache = { key: '', commands: null, width: 0, height: 0 };
+
+    await refreshReceiptLogoUI();
+    await showAlertModal('Logo Saved', 'Your company logo is saved and will print at the top of receipts. Try "Test Print" to preview it on paper!');
   } catch (err) {
-    console.error(err);
-    await showAlertModal('Logo Upload Failed', err?.message || 'Could not process the selected image.');
+    console.error('Logo upload failed:', err);
+    const msg = err?.name === 'QuotaExceededError'
+      ? 'Image is too large for browser storage. Try a smaller or simpler logo image.'
+      : (err?.message || 'Could not process logo image.');
+    await showAlertModal('Upload Failed', msg);
   }
+}
+
+async function handleRemoveReceiptLogo() {
+  localStorage.removeItem(RECEIPT_LOGO_KEYS.dataUrl);
+  _receiptLogoCache = { key: '', commands: null, width: 0, height: 0 };
+  const input = document.getElementById('receiptLogoInput');
+  if (input) input.value = '';
+  await refreshReceiptLogoUI();
 }
 
 async function printTestSlip() {
@@ -9526,36 +9875,56 @@ async function printTestSlip() {
     await showAlertModal('Printer not connected', 'Connect a WiFi or Bluetooth printer first.');
     return false;
   }
-  const paperSize = document.getElementById('paperSizeSelectModal')?.value || '58';
-  const sep = '='.repeat(paperSize === '58' ? 32 : 48);
-  const modeLabel = activePrinterMode === 'wifi' ? 'WiFi (ESP32 Bridge)' : 'Bluetooth (Direct)';
-  const devLabel = activePrinterMode === 'wifi' ? (wifiPrinterName || wifiPrinterMac || ESP32_PRINTER_URL) : (btPrinterName || 'BLE Printer');
-  const text = ['PRINTER TEST SLIP', sep, `MODE : ${modeLabel}`, `DEV  : ${devLabel}`, `TIME : ${new Date().toLocaleString()}`, sep, 'PRINTING OK!', ''].join('\n');
-  const logoCommands = await buildReceiptLogoEscPosCommands(paperSize);
-  const commands = [0x1B, 0x40, 0x1B, 0x61, 0x01];
-  for (let b = 0; b < logoCommands.length; b++) commands.push(logoCommands[b]);
-  for (let i = 0; i < text.length; i++) commands.push(text.charCodeAt(i));
-  commands.push(0x0A, 0x0A, 0x1B, 0x64, 0x03, 0x1D, 0x56, 0x41, 0x00);
   try {
+    const paperSize = document.getElementById('paperSizeSelectModal')?.value || '58';
+    const maxChars = paperSize === '58' ? 32 : 48;
+    const sep = '='.repeat(maxChars);
+    const modeLabel = activePrinterMode === 'wifi' ? 'WiFi (ESP32 Bridge)' : 'Bluetooth (Direct)';
+    const devLabel = activePrinterMode === 'wifi'
+      ? (wifiPrinterName || wifiPrinterMac || ESP32_PRINTER_URL)
+      : (btPrinterName || 'BLE Printer');
+    const now = new Date();
+    const text = [
+      'UL PERFUMERIE POS',
+      'PRINTER TEST SLIP',
+      sep,
+      `MODE  : ${modeLabel}`,
+      `DEV   : ${devLabel}`,
+      `PAPER : ${paperSize}mm`,
+      `TIME  : ${now.toLocaleString()}`,
+      sep,
+      'PRINTING OK!',
+      ''
+    ].join('\n');
+
+    const commands = [0x1B, 0x40, 0x1B, 0x61, 0x01];
+    const logoSettings = getReceiptLogoSettings();
+    if (logoSettings.dataUrl && logoSettings.enabled) {
+      const logoResult = await generateEscPosLogoFromSettings(logoSettings);
+      if (logoResult?.commands?.length) {
+        commands.push(...logoResult.commands);
+      }
+    }
+    for (let i = 0; i < text.length; i++) commands.push(text.charCodeAt(i));
+    commands.push(0x0A, 0x0A, 0x1B, 0x64, 0x03, 0x1D, 0x56, 0x41, 0x00);
     await sendChunkedData(new Uint8Array(commands), 500);
     await showAlertModal('Test Printed', `Test slip sent via ${modeLabel}.`);
     return true;
   } catch (err) {
-    console.error(err);
-    await showAlertModal('Print Failed', err?.message || 'Could not send test slip.');
+    console.error('Test print error:', err);
+    await showAlertModal('Test Print Failed', err.message || 'Check printer connection.');
     return false;
   }
 }
 
 async function printReceipt(transaction, copies = 1) {
   if (!isPrinterReady()) {
-    await showAlertModal('Printer required', 'Please connect a WiFi or Bluetooth printer first.');
+    await showAlertModal('Printer required', 'Connect a WiFi or Bluetooth printer first.');
     return false;
   }
   try {
     const paperSize = document.getElementById('paperSizeSelectModal').value;
     localStorage.setItem('printerPaperSize', paperSize);
-    const logoCommands = await buildReceiptLogoEscPosCommands(paperSize);
     const encoder = new TextEncoder();
     const employeeName = transaction.employee_name || getEmployeeName(transaction.employee_id) || 'N/A';
     const storeLocation = transaction.store ? transaction.store.charAt(0).toUpperCase() + transaction.store.slice(1) : 'Queens';
@@ -9664,6 +10033,19 @@ async function printReceipt(transaction, copies = 1) {
       return text;
     }
 
+    const logoSettings = getReceiptLogoSettings();
+    let logoCommands = null;
+    if (logoSettings.dataUrl && logoSettings.enabled) {
+      try {
+        const logoResult = await generateEscPosLogoFromSettings(logoSettings);
+        if (logoResult?.commands?.length) {
+          logoCommands = logoResult.commands;
+        }
+      } catch (logoErr) {
+        console.warn('Skipping receipt logo due to error:', logoErr);
+      }
+    }
+
     let allCommands = [];
 
     for (let i = 0; i < copies; i++) {
@@ -9672,14 +10054,18 @@ async function printReceipt(transaction, copies = 1) {
       let commands = [];
       commands.push(0x1B, 0x40);
       commands.push(0x1B, 0x61, 0x01);
-      for (let b = 0; b < logoCommands.length; b++) commands.push(logoCommands[b]);
-      commands.push(0x1B, 0x45, 0x01);
-      commands.push(0x1D, 0x21, 0x11);
-      const titleText = "UL PERFUMERIE";
-      for (let c of titleText) commands.push(c.charCodeAt(0));
-      commands.push(0x0A);
-      commands.push(0x1B, 0x45, 0x00);
-      commands.push(0x1D, 0x21, 0x00);
+      if (logoCommands) {
+        for (let b = 0; b < logoCommands.length; b++) commands.push(logoCommands[b]);
+      }
+      if (!logoCommands || logoSettings.showText) {
+        commands.push(0x1B, 0x45, 0x01);
+        commands.push(0x1D, 0x21, 0x11);
+        const titleText = "UL PERFUMERIE";
+        for (let c of titleText) commands.push(c.charCodeAt(0));
+        commands.push(0x0A);
+        commands.push(0x1B, 0x45, 0x00);
+        commands.push(0x1D, 0x21, 0x00);
+      }
       const regText = "PG0492353-A";
       for (let c of regText) commands.push(c.charCodeAt(0));
       commands.push(0x0A);
@@ -9792,7 +10178,7 @@ async function printPrizeVoucher(prizeLabel, receiptNumber, spinDate = new Date(
 
 async function printReceiptWithAnimation(transaction, copies = 1) {
   return new Promise(async (resolve) => {
-    if (!isPrinterReady() || !window.printerAPI?.isConnected) {
+    if (!isPrinterConnected || !window.printerAPI?.isConnected) {
       resolve(false);
       return;
     }
@@ -9809,12 +10195,17 @@ async function printReceiptWithAnimation(transaction, copies = 1) {
       ? `<span class="line">... and ${(transaction.items || []).length - 4} more items</span>` 
       : '';
     
+    const animLogoSettings = getReceiptLogoSettings();
+    const animLogoHtml = (animLogoSettings.dataUrl && animLogoSettings.enabled)
+      ? `<div style="text-align:center;margin-bottom:4px;"><img src="${animLogoSettings.dataUrl}" alt="Logo" style="max-width:75%;max-height:36px;filter:grayscale(100%) contrast(180%);"></div>`
+      : '';
     printContainer.innerHTML = `
       <div class="printer-icon" id="printAnimIcon">🖨️</div>
       <div class="printing-status" id="printAnimStatus">🖨️ Printing Receipt...</div>
       <div class="printing-subtitle" id="printAnimSubtitle">Please wait, paper is feeding out</div>
       <div class="paper-animation">
         <div class="paper-strip" id="printAnimPaper">
+          ${animLogoHtml}
           <span class="line center bold">═══ ${escapeHtml(transaction.store || 'UL PERFUMERIE')} ═══</span>
           <span class="line center" id="txnLine">${escapeHtml(transaction.transaction_id || '')}</span>
           ${itemLines}
@@ -9898,7 +10289,7 @@ async function printReceiptWithAnimation(transaction, copies = 1) {
           paperStrip.style.opacity = '1';
         }
 
-        await new Promise(resolve => setTimeout(resolve, 450));
+        await new Promise(resolve => setTimeout(resolve, 1500));
 
         printContainer.style.display = 'none';
         printContainer.remove();
@@ -10741,7 +11132,7 @@ async function reprintReceipt(receipt) {
       return;
     }
     
-    showLoading('Opening Bluetooth selection...');
+    showLoading(getPrinterConnectPrompt());
     try {
       await connectPrinter();
       hideLoading();
@@ -10791,7 +11182,7 @@ async function reprintLuckyDraw(txId) {
       
       // Check printer connection
       if (!isPrinterConnected) {
-        showLoading('Printer not connected. Opening Bluetooth selection...');
+        showLoading('Printer not connected. ' + getPrinterConnectPrompt());
         try {
           await connectPrinter();
           hideLoading();
@@ -12236,7 +12627,7 @@ const isPending = isPendingAttr === 'true' || isPendingAttr === true;
       'Would you like to connect a printer to print the settlement report?'
     );
     if (connectNow) {
-      showLoading('Opening Bluetooth selection...');
+      showLoading(getPrinterConnectPrompt());
       try {
         await connectPrinter();
         hideLoading();
@@ -18332,7 +18723,8 @@ async function finishLoginAfterVerification() {
   enableBarcodeScanner();
   refreshCategoryHighlighting();
 
-  
+  // Silent auto-connect to ESP32 WiFi printer bridge when in WiFi mode
+  tryAutoConnectPrinter();
 }
 
 async function loadInitialData() {
@@ -19503,7 +19895,7 @@ document.getElementById('recordSettlementBtn').addEventListener('click', async (
           'Would you like to connect a printer to print the settlement report?'
         );
         if (connectNow) {
-          showLoading('Opening Bluetooth selection...');
+          showLoading(getPrinterConnectPrompt());
           try {
             await connectPrinter();
             hideLoading();
@@ -19774,6 +20166,97 @@ if (telegramAccounts && checkData.length > 0) {
 
   // Login modal
   document.getElementById('closeLoginModal').addEventListener('click', resetLoginBarcodeBuffer);
+
+  // Printer (Dual-Mode: WiFi ESP32 Bridge + Bluetooth Direct)
+  document.getElementById('printerIconBtn')?.addEventListener('click', openPrinterModal);
+  document.getElementById('closePrinterModal')?.addEventListener('click', () => {
+    document.getElementById('printerModal').style.display = 'none';
+  });
+  document.getElementById('closePrinterModalBtn')?.addEventListener('click', () => {
+    document.getElementById('printerModal').style.display = 'none';
+  });
+  document.getElementById('printerModal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'printerModal') e.target.style.display = 'none';
+  });
+
+  document.getElementById('printerModeWifiBtn')?.addEventListener('click', () => setPrinterMode('wifi', { userInitiated: true }));
+  document.getElementById('printerModeBtBtn')?.addEventListener('click', () => setPrinterMode('bluetooth', { userInitiated: true }));
+
+  document.getElementById('paperSizeSelectModal')?.addEventListener('change', (e) => {
+    localStorage.setItem('printerPaperSize', e.target.value);
+    refreshReceiptLogoUI();
+  });
+
+  // Receipt header logo controls
+  document.getElementById('uploadReceiptLogoBtn')?.addEventListener('click', () => {
+    document.getElementById('receiptLogoInput')?.click();
+  });
+  document.getElementById('receiptLogoInput')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (file) await handleReceiptLogoUpload(file);
+  });
+  document.getElementById('removeReceiptLogoBtn')?.addEventListener('click', handleRemoveReceiptLogo);
+  document.getElementById('receiptLogoWidthSlider')?.addEventListener('input', (e) => {
+    localStorage.setItem(RECEIPT_LOGO_KEYS.width, e.target.value);
+    refreshReceiptLogoUI();
+  });
+  document.getElementById('receiptLogoThresholdSlider')?.addEventListener('input', (e) => {
+    localStorage.setItem(RECEIPT_LOGO_KEYS.threshold, e.target.value);
+    refreshReceiptLogoUI();
+  });
+  document.getElementById('receiptLogoEnabledToggle')?.addEventListener('change', (e) => {
+    localStorage.setItem(RECEIPT_LOGO_KEYS.enabled, String(e.target.checked));
+  });
+  document.getElementById('receiptLogoFastModeToggle')?.addEventListener('change', (e) => {
+    localStorage.setItem(RECEIPT_LOGO_KEYS.fastMode, String(e.target.checked));
+    refreshReceiptLogoUI();
+  });
+  document.getElementById('receiptLogoDitherToggle')?.addEventListener('change', (e) => {
+    localStorage.setItem(RECEIPT_LOGO_KEYS.dither, String(e.target.checked));
+    refreshReceiptLogoUI();
+  });
+  document.getElementById('receiptLogoShowTextToggle')?.addEventListener('change', (e) => {
+    localStorage.setItem(RECEIPT_LOGO_KEYS.showText, String(e.target.checked));
+    refreshReceiptLogoUI();
+  });
+
+  // WiFi (ESP32 Bridge) buttons
+  document.getElementById('savePrinterIpBtn')?.addEventListener('click', savePrinterIp);
+  document.getElementById('autoConnectPrinterBtn')?.addEventListener('click', handleAutoConnectWifi);
+  document.getElementById('scanPrinterBtn')?.addEventListener('click', handleScanPrinters);
+  document.getElementById('disconnectWifiPrinterBtn')?.addEventListener('click', handleDisconnectPrinter);
+  document.getElementById('forgetPrinterBtn')?.addEventListener('click', handleForgetPrinter);
+  document.getElementById('resetEsp32WifiBtn')?.addEventListener('click', handleResetEsp32Wifi);
+  document.getElementById('confirmManualPairBtn')?.addEventListener('click', confirmManualPair);
+  document.getElementById('cancelManualPairBtn')?.addEventListener('click', () => {
+    const section = document.getElementById('manualPairSection');
+    if (section) {
+      section.style.display = 'none';
+      section.dataset.mac = '';
+    }
+  });
+  document.getElementById('printerScanResults')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.printer-pair-select-btn');
+    if (!btn) return;
+    selectPrinterForPair(btn.dataset.mac || '', btn.dataset.name || 'BT Printer');
+  });
+
+  // Bluetooth (Direct BLE) buttons
+  document.getElementById('connectPrinterModalBtn')?.addEventListener('click', async () => {
+    try {
+      await connectBluetoothPrinter();
+      await showAlertModal('Connected', `Bluetooth printer connected: ${btPrinterName}`);
+    } catch (err) {
+      if (err?.name !== 'NotFoundError') {
+        await showAlertModal('Bluetooth Connection Failed', err?.message || 'Could not connect to Bluetooth printer.');
+      }
+    }
+  });
+  document.getElementById('disconnectBtPrinterBtn')?.addEventListener('click', handleDisconnectPrinter);
+
+  // Quick tools
+  document.getElementById('testPrintBtn')?.addEventListener('click', printTestSlip);
+  document.getElementById('testOpenDrawerBtn')?.addEventListener('click', openCashDrawer);
 
   // Change PIN
   document.getElementById('sideChangePinBtn').addEventListener('click', wrapMenuAction(() => {
@@ -20047,7 +20530,7 @@ async function processPromoBarcode(code) {
   const validTillStr = expiryDate.toLocaleDateString();
 
   if (!window.printerAPI || !window.printerAPI.isConnected) {
-    showLoading('Printer not connected. Opening Bluetooth...');
+    showLoading('Printer not connected. ' + getPrinterConnectPrompt());
     try {
       await connectPrinter();
       hideLoading();
@@ -20154,6 +20637,10 @@ async function printSettlementReportWithAnimation(store, date, totals) {
       const result = await printSettlementReport(store, date, totals);
       
       clearInterval(progressInterval);
+
+      if (!result) {
+        throw new Error('Print failed');
+      }
       
       if (!cancelled) {
         document.getElementById('settlementPrintProgress').style.width = '100%';
@@ -20172,7 +20659,7 @@ async function printSettlementReportWithAnimation(store, date, totals) {
           paperStrip.style.opacity = '1';
         }
         
-        await new Promise(resolve => setTimeout(resolve, 450));
+        await new Promise(resolve => setTimeout(resolve, 1500));
         
         printContainer.style.display = 'none';
         printContainer.remove();
@@ -20234,7 +20721,6 @@ async function printPromoVoucher(description, voucherId, validFrom, validTill) {
   commands.push(0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00);
   commands.push(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x08);
   commands.push(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x30);
-  commands.push(0x1D, 0x28, 0x6B, 0x00, 0x00, 0x31, 0x50, 0x30);
   const qrDataCommand = [0x1D, 0x28, 0x6B, (qrDataLen + 3) & 0xFF, ((qrDataLen + 3) >> 8) & 0xFF, 0x31, 0x50, 0x30];
   for (let i = 0; i < qrDataLen; i++) qrDataCommand.push(qrData.charCodeAt(i));
   commands.push(...qrDataCommand);
@@ -21871,104 +22357,113 @@ async function saveStockHistoryToSheet() {
 }
 
 // ==================== INITIALIZATION ====================
-// ==================== EVENT LISTENERS & INIT ====================
-document.getElementById('printerIconBtn')?.addEventListener('click', openPrinterModal);
-document.getElementById('closePrinterModal')?.addEventListener('click', () => { document.getElementById('printerModal').style.display = 'none'; });
-document.getElementById('closePrinterModalBtn')?.addEventListener('click', () => { document.getElementById('printerModal').style.display = 'none'; });
-document.getElementById('printerModal')?.addEventListener('click', (e) => { if (e.target.id === 'printerModal') e.target.style.display = 'none'; });
 
-document.getElementById('printerModeWifiBtn')?.addEventListener('click', () => setPrinterMode('wifi', { userInitiated: true }));
-document.getElementById('printerModeBtBtn')?.addEventListener('click', () => setPrinterMode('bluetooth', { userInitiated: true }));
-document.getElementById('paperSizeSelectModal')?.addEventListener('change', (e) => {
-  localStorage.setItem('printerPaperSize', e.target.value);
-  receiptLogoRasterCache = null;
-  refreshReceiptLogoPreview();
-});
+// Load saved paper size
+const savedSize = localStorage.getItem('printerPaperSize') || '58';
+if (document.getElementById('paperSizeSelectModal')) {
+  document.getElementById('paperSizeSelectModal').value = savedSize;
+}
 
-// Receipt Logo controls
-document.getElementById('uploadReceiptLogoBtn')?.addEventListener('click', () => {
-  const input = document.getElementById('receiptLogoFileInput');
-  if (input) {
-    input.value = '';
-    input.click();
-  }
-});
-document.getElementById('receiptLogoFileInput')?.addEventListener('change', (e) => {
-  const file = e.target.files?.[0];
-  if (file) handleReceiptLogoUpload(file);
-});
-document.getElementById('receiptLogoEnabledToggle')?.addEventListener('change', (e) => {
-  localStorage.setItem(RECEIPT_LOGO_ENABLED_KEY, e.target.checked ? 'true' : 'false');
-  refreshReceiptLogoPreview();
-});
-document.getElementById('receiptLogoWidthSlider')?.addEventListener('input', (e) => {
-  localStorage.setItem(RECEIPT_LOGO_WIDTH_KEY, e.target.value);
-  receiptLogoRasterCache = null;
-  refreshReceiptLogoPreview();
-});
-document.getElementById('receiptLogoDarknessSlider')?.addEventListener('input', (e) => {
-  localStorage.setItem(RECEIPT_LOGO_DARKNESS_KEY, e.target.value);
-  receiptLogoRasterCache = null;
-  refreshReceiptLogoPreview();
-});
-document.getElementById('receiptLogoModeSelect')?.addEventListener('change', (e) => {
-  localStorage.setItem(RECEIPT_LOGO_MODE_KEY, e.target.value);
-  receiptLogoRasterCache = null;
-  refreshReceiptLogoPreview();
-});
-document.getElementById('receiptLogoAlignSelect')?.addEventListener('change', (e) => {
-  localStorage.setItem(RECEIPT_LOGO_ALIGN_KEY, e.target.value);
-  receiptLogoRasterCache = null;
-  refreshReceiptLogoPreview();
-});
-document.getElementById('removeReceiptLogoBtn')?.addEventListener('click', () => {
-  localStorage.removeItem(RECEIPT_LOGO_DATA_KEY);
-  receiptLogoRasterCache = null;
-  refreshReceiptLogoPreview();
-});
-
-// WiFi buttons
-document.getElementById('savePrinterIpBtn')?.addEventListener('click', savePrinterIp);
-document.getElementById('autoConnectPrinterBtn')?.addEventListener('click', handleAutoConnectWifi);
-document.getElementById('scanPrinterBtn')?.addEventListener('click', handleScanPrinters);
-document.getElementById('disconnectWifiPrinterBtn')?.addEventListener('click', handleDisconnectPrinter);
-document.getElementById('forgetPrinterBtn')?.addEventListener('click', handleForgetPrinter);
-document.getElementById('resetEsp32WifiBtn')?.addEventListener('click', handleResetEsp32Wifi);
-document.getElementById('confirmManualPairBtn')?.addEventListener('click', confirmManualPair);
-document.getElementById('cancelManualPairBtn')?.addEventListener('click', () => {
-  const s = document.getElementById('manualPairSection');
-  if (s) { s.style.display = 'none'; s.dataset.mac = ''; }
-});
-document.getElementById('printerScanResults')?.addEventListener('click', (e) => {
-  const resolveBtn = e.target.closest('.printer-resolve-name-btn');
-  if (resolveBtn) { resolveScannedPrinterName(resolveBtn.dataset.mac || '', resolveBtn); return; }
-  const pairBtn = e.target.closest('.printer-pair-select-btn');
-  if (pairBtn) selectPrinterForPair(pairBtn.dataset.mac || '', pairBtn.dataset.name || 'BT Printer');
-});
-
-// Bluetooth buttons
-document.getElementById('connectPrinterModalBtn')?.addEventListener('click', async () => {
-  try {
-    await connectBluetoothPrinter();
-    await showAlertModal('Connected', `Bluetooth printer connected: ${btPrinterName}`);
-  } catch (err) {
-    if (err?.name !== 'NotFoundError') await showAlertModal('Bluetooth Failed', err?.message || 'Could not connect.');
-  }
-});
-document.getElementById('disconnectBtPrinterBtn')?.addEventListener('click', handleDisconnectPrinter);
-
-// Quick tools
-document.getElementById('testPrintBtn')?.addEventListener('click', printTestSlip);
-document.getElementById('testOpenDrawerBtn')?.addEventListener('click', openCashDrawer);
-
-// Initialize on load
-const savedPaperSize = localStorage.getItem('printerPaperSize') || '58';
-if (document.getElementById('paperSizeSelectModal')) document.getElementById('paperSizeSelectModal').value = savedPaperSize;
+// Initialize dual-mode printer API & UI
 refreshPrinterModeUI();
-refreshReceiptLogoPreview();
 syncPrinterAPI();
+refreshReceiptLogoUI();
 
 console.log('✅ POS system initialized with Supabase');
+
+// ==================== PWA INSTALL & OFFLINE STATUS ====================
+(function initPwaUi() {
+  let deferredInstallPrompt = null;
+  const isStandalone =
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true;
+  const isIOS = /iphone|ipad|ipod/.test((window.navigator.userAgent || '').toLowerCase());
+
+  const headerInstallBtn = document.getElementById('pwaInstallHeaderBtn');
+  const offlineBanner = document.getElementById('pwaOfflineBanner');
+  const iosModal = document.getElementById('pwaIosInstallModal');
+  const iosCloseBtn = document.getElementById('closePwaIosInstallModalBtn');
+
+  function updateInstallButtons() {
+    if (!headerInstallBtn) return;
+    if (isStandalone) {
+      headerInstallBtn.style.display = 'none';
+      return;
+    }
+    if (deferredInstallPrompt) {
+      headerInstallBtn.textContent = '📲 Install App';
+      headerInstallBtn.style.display = 'inline-flex';
+    } else if (isIOS) {
+      headerInstallBtn.textContent = '📲 Install on iOS';
+      headerInstallBtn.style.display = 'inline-flex';
+    } else {
+      headerInstallBtn.style.display = 'none';
+    }
+  }
+
+  function updateOfflineBanner() {
+    if (!offlineBanner) return;
+    offlineBanner.style.display = navigator.onLine ? 'none' : 'flex';
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    updateInstallButtons();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    if (headerInstallBtn) headerInstallBtn.style.display = 'none';
+  });
+
+  headerInstallBtn?.addEventListener('click', async () => {
+    if (deferredInstallPrompt) {
+      await deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice && choice.outcome === 'accepted') {
+        deferredInstallPrompt = null;
+        if (headerInstallBtn) headerInstallBtn.style.display = 'none';
+      }
+      return;
+    }
+    if (isIOS && iosModal) {
+      iosModal.style.display = 'flex';
+    }
+  });
+
+  iosCloseBtn?.addEventListener('click', () => {
+    if (iosModal) iosModal.style.display = 'none';
+  });
+  iosModal?.addEventListener('click', (e) => {
+    if (e.target === iosModal) iosModal.style.display = 'none';
+  });
+
+  window.addEventListener('online', updateOfflineBanner);
+  window.addEventListener('offline', updateOfflineBanner);
+
+  updateInstallButtons();
+  updateOfflineBanner();
+})();
 </script>
+
+<!-- Offline Mode Indicator -->
+<div id="pwaOfflineBanner" class="pwa-offline-banner" role="status" aria-live="polite">
+  <span class="pwa-offline-dot"></span>
+  <span>Offline Mode — Cached data is being used.</span>
+</div>
+
+<!-- iOS Install Guide Modal -->
+<div id="pwaIosInstallModal" class="modal-overlay" style="display: none;">
+  <div class="modal-container" style="max-width: 380px;">
+    <div class="modal-title">Install on iPhone / iPad</div>
+    <p style="font-size: 0.92rem; color: #475569; line-height: 1.55; margin-bottom: 16px;">
+      1. Tap the <strong>Share</strong> button in the Safari toolbar.<br>
+      2. Scroll down and tap <strong>Add to Home Screen</strong>.
+    </p>
+    <button type="button" id="closePwaIosInstallModalBtn" class="modal-btn modal-btn-primary" style="width: 100%;">Close</button>
+  </div>
+</div>
+
 </body>
 </html>

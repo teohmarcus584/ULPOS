@@ -3783,8 +3783,7 @@ body:not(.admin-mode) #adminReportModal .stat-item.breakdown {
             3. Tap <strong>Retry</strong> below.
           </div>
           <div class="wifi-wizard-row">
-            <button type="button" id="wifiAllowRetryBtn" class="printer-action-btn printer-btn-primary">Retry</button>
-            <button type="button" id="wifiSwitchToBtBtn" class="printer-action-btn printer-btn-neutral">Use Bluetooth</button>
+            <button type="button" id="wifiAllowRetryBtn" class="printer-action-btn printer-btn-primary" style="width: 100%;">Retry</button>
           </div>
         </div>
       </div>
@@ -8989,8 +8988,19 @@ function refreshPrinterModeUI() {
   if (wifiPanel) wifiPanel.classList.toggle('active', isWifiTab);
   if (btPanel) btPanel.classList.toggle('active', !isWifiTab);
 
+  const showMixedWarning = (
+    isWifiTab &&
+    !wifiPrinterConnected &&
+    wifiWizardStep === 1 &&
+    !wifiMixedWarningDismissed &&
+    isBlockedMixedContentEsp32Url(ESP32_PRINTER_URL)
+  );
   if (mixedWarning) {
-    mixedWarning.style.display = isBlockedMixedContentEsp32Url(ESP32_PRINTER_URL) ? 'block' : 'none';
+    mixedWarning.style.display = showMixedWarning ? 'block' : 'none';
+  }
+  const s1Card = document.getElementById('wifiStep1Card');
+  if (s1Card) {
+    s1Card.style.display = (wifiWizardStep === 1 && !showMixedWarning) ? 'block' : 'none';
   }
   const fwNote = document.getElementById('esp32FwUpgradeNote');
   if (fwNote) {
@@ -9080,6 +9090,7 @@ const ESP32_RECENT_IPS_KEY = 'esp32_recent_ips';
 const ESP32_AP_SSID = 'UL-POS PRINTER AUTOCONNECT';
 let wifiWizardStep = 1; // 1 = Reconnect, 2 = Reset/AP Mode, 3 = Detect IP & Search Printer
 let wifiMixedContentDetected = false;
+let wifiMixedWarningDismissed = false;
 
 function getRecentEsp32Ips() {
   let list = [];
@@ -9179,12 +9190,21 @@ function setWifiWizardStep(step) {
   const s1 = document.getElementById('wifiStep1Card');
   const s2 = document.getElementById('wifiStep2Card');
   const s3 = document.getElementById('wifiStep3Card');
+  const mixedWarning = document.getElementById('wifiMixedContentWarning');
   const p1 = document.getElementById('wifiStepPill1');
   const p2 = document.getElementById('wifiStepPill2');
   const p3 = document.getElementById('wifiStepPill3');
   const quickIp = document.getElementById('wifiQuickIpInput');
 
-  if (s1) s1.style.display = step === 1 ? 'block' : 'none';
+  const showMixedOnStep1 = (
+    step === 1 &&
+    !wifiPrinterConnected &&
+    !wifiMixedWarningDismissed &&
+    isBlockedMixedContentEsp32Url(ESP32_PRINTER_URL)
+  );
+
+  if (mixedWarning) mixedWarning.style.display = showMixedOnStep1 ? 'block' : 'none';
+  if (s1) s1.style.display = (step === 1 && !showMixedOnStep1) ? 'block' : 'none';
   if (s2) s2.style.display = step === 2 ? 'block' : 'none';
   if (s3) s3.style.display = step === 3 ? 'block' : 'none';
 
@@ -9328,6 +9348,7 @@ function openPrinterModal() {
   if (scanResults) scanResults.style.display = 'none';
   const pairSection = document.getElementById('manualPairSection');
   if (pairSection) pairSection.style.display = 'none';
+  wifiMixedWarningDismissed = false;
   setWifiWizardProgress(1, '');
   setWifiWizardProgress(3, '');
   setWifiWizardStep(1);
@@ -9425,11 +9446,14 @@ async function applyDetectedEsp32AndConnect(foundUrl, statusPayload = null, opti
 }
 
 async function connectWifiPrinter(options = {}) {
-  const { silent = false, autoScanIfUnpaired = true } = options;
+  const { silent = false, autoScanIfUnpaired = true, advanceToStep2OnFail = true } = options;
   const autoBtn = document.getElementById('autoConnectPrinterBtn');
+  const allowRetryBtn = document.getElementById('wifiAllowRetryBtn');
+  const step2RetryBtn = document.getElementById('wifiRetryStep2Btn');
   if (autoBtn) autoBtn.disabled = true;
+  if (allowRetryBtn) { allowRetryBtn.disabled = true; allowRetryBtn.textContent = 'Retrying...'; }
+  if (step2RetryBtn) step2RetryBtn.disabled = true;
   wifiMixedContentDetected = false;
-  setWifiWizardStep(1);
   setWifiWizardProgress(1, 'Checking saved & recent WiFi printer bridges...');
   setPrinterModalStatus('🔄', 'Reconnecting WiFi Bridge...', ESP32_PRINTER_URL, '#3b82f6');
 
@@ -9442,7 +9466,15 @@ async function connectWifiPrinter(options = {}) {
     if (!found.ok) {
       if (found.mixedContentBlocked) {
         wifiMixedContentDetected = true;
-        const msg = 'Browser blocked local http:// ESP32 request from HTTPS. Allow "Insecure content" in Site settings (above) or switch to Bluetooth.';
+        if (advanceToStep2OnFail) {
+          wifiMixedWarningDismissed = true;
+          setWifiWizardProgress(1, '');
+          setWifiWizardStep(2);
+          const msg = 'Local WiFi is still blocked or unreachable. Reset ESP32 to AP mode or continue to detect IP.';
+          setPrinterModalStatus('⚠️', 'Local WiFi Blocked', 'Proceeding to Step 2 — AP Mode', '#f97316');
+          throw new Error(msg);
+        }
+        const msg = 'Browser blocked local http:// ESP32 request from HTTPS. Allow "Insecure content" in Site settings or switch to Bluetooth.';
         setWifiWizardProgress(1, `⚠️ ${msg}`);
         setPrinterModalStatus('⚠️', 'Blocked by HTTPS / HTTP Policy', 'Allow "Insecure content" or use Bluetooth', '#f97316');
         refreshPrinterModeUI();
@@ -9452,13 +9484,16 @@ async function connectWifiPrinter(options = {}) {
       // Check if ESP32 is already sitting in AP setup mode (192.168.4.1)
       const apCheck = await probeEsp32Status('http://192.168.4.1', 1200);
       if (apCheck.ok) {
+        wifiMixedWarningDismissed = true;
+        setWifiWizardProgress(1, '');
         setWifiWizardStep(2);
         const msg = 'ESP32 is in AP setup mode (192.168.4.1). Open http://192.168.4.1 to select your store WiFi.';
         setPrinterModalStatus('📶', 'ESP32 in AP Setup Mode', 'Connect it to store WiFi at 192.168.4.1', '#f59e0b');
         throw new Error(msg);
       }
 
-      // Failed to reconnect -> guide staff directly to Step 2 (Reset ESP to AP Mode)
+      // Failed to reconnect -> hide Step 1 & warning, advance directly to Step 2 (AP Mode)
+      wifiMixedWarningDismissed = true;
       setWifiWizardStep(2);
       setWifiWizardProgress(1, '');
       const msg = `Could not reach ESP32 (${ESP32_PRINTER_URL.replace(/^https?:\/\//i, '')}). Try again or reset ESP32 to AP mode.`;
@@ -9466,6 +9501,7 @@ async function connectWifiPrinter(options = {}) {
       throw new Error(msg);
     }
 
+    wifiMixedWarningDismissed = true;
     setWifiWizardProgress(1, `✅ Found ESP32 at ${found.url.replace(/^https?:\/\//i, '')}. Connecting printer...`);
     const result = await applyDetectedEsp32AndConnect(found.url, found.status, {
       autoScanIfUnpaired,
@@ -9475,6 +9511,8 @@ async function connectWifiPrinter(options = {}) {
     return result;
   } finally {
     if (autoBtn) autoBtn.disabled = false;
+    if (allowRetryBtn) { allowRetryBtn.disabled = false; allowRetryBtn.textContent = 'Retry'; }
+    if (step2RetryBtn) step2RetryBtn.disabled = false;
   }
 }
 
@@ -9739,11 +9777,10 @@ async function handleDetectIpAndScanPrinter() {
     if (!found.ok) {
       if (found.mixedContentBlocked) {
         wifiMixedContentDetected = true;
-        refreshPrinterModeUI();
-        setWifiWizardProgress(3, '⚠️ Blocked by browser HTTPS → HTTP rule. Tap "I Allowed It — Retry" above or switch to Bluetooth.');
+        setWifiWizardProgress(3, 'Blocked by browser HTTPS → HTTP rule. Enable "Insecure content: Allow" in Site settings, or switch to the Bluetooth tab.');
         setPrinterModalStatus('⚠️', 'Blocked by HTTPS / HTTP Policy', 'Allow "Insecure content" or use Bluetooth', '#f97316');
       } else {
-        setWifiWizardProgress(3, '❌ No ESP32 found yet. Make sure this device is on the same store WiFi, or type the IP shown on the ESP32 portal above.');
+        setWifiWizardProgress(3, 'No ESP32 found yet. Make sure this device is on the same store WiFi, or type the IP shown on the ESP32 portal above.');
         setPrinterModalStatus('❌', 'ESP32 Not Detected', 'Enter IP manually or repeat Step 2', '#ef4444');
       }
       return;

@@ -3812,11 +3812,7 @@ body:not(.admin-mode) #adminReportModal .stat-item.breakdown {
       <div id="wifiStep2Card" class="wifi-wizard-card" style="display: none;">
         <div class="wifi-wizard-card-title">Reset ESP32 to AP mode</div>
         <div class="wifi-wizard-card-text" id="wifiStep2Desc">
-          Unable to reach the bridge. Retry reconnecting, or switch it to AP setup mode to join your store WiFi.
-        </div>
-        <div class="wifi-wizard-row">
-          <button type="button" id="wifiRetryStep2Btn" class="printer-action-btn printer-btn-primary">Retry</button>
-          <button type="button" id="resetEsp32WifiBtn" class="printer-action-btn printer-btn-warning">Reset to AP mode</button>
+          Unable to reach the bridge. Connect it to your store WiFi below, then continue to detect the IP.
         </div>
         <div id="wifiApGuideBox" class="wifi-ap-checklist">
           1. Join WiFi network <code>UL-POS PRINTER AUTOCONNECT</code>
@@ -3837,18 +3833,21 @@ body:not(.admin-mode) #adminReportModal .stat-item.breakdown {
       <div id="wifiStep3Card" class="wifi-wizard-card" style="display: none;">
         <div class="wifi-wizard-card-title">Detect IP and find printer</div>
         <div class="wifi-wizard-card-text" id="wifiStep3Desc">
-          Scans your local WiFi for the ESP32 bridge, connects directly, and searches for Bluetooth printers.
-        </div>
-        <div class="printer-ip-row">
-          <label for="wifiQuickIpInput">Bridge IP</label>
-          <input type="text" id="wifiQuickIpInput" placeholder="192.168.0.110">
-          <button type="button" id="wifiConnectNewIpBtn" class="printer-action-btn printer-btn-primary" style="padding: 7px 12px; font-size: 0.79rem;">Connect</button>
+          Automatically detects the ESP32 bridge on your store WiFi, connects directly, and searches for Bluetooth printers.
         </div>
         <div class="wifi-wizard-row">
           <button type="button" id="wifiDetectAndScanBtn" class="printer-action-btn printer-btn-primary">Auto-detect and scan</button>
           <button type="button" id="wifiBackToStep2Btn" class="printer-action-btn printer-btn-neutral" style="flex: 0 0 auto;">Back</button>
         </div>
         <div id="wifiStep3Progress" class="wifi-progress-log"></div>
+        <details class="wifi-advanced-details" id="wifiManualIpDetails" style="margin-top: 10px;">
+          <summary>Enter IP manually</summary>
+          <div class="printer-ip-row" style="margin-bottom: 0;">
+            <label for="wifiQuickIpInput">Bridge IP</label>
+            <input type="text" id="wifiQuickIpInput" placeholder="192.168.0.110">
+            <button type="button" id="wifiConnectNewIpBtn" class="printer-action-btn printer-btn-primary" style="padding: 7px 12px; font-size: 0.79rem;">Connect</button>
+          </div>
+        </details>
       </div>
 
       <!-- SCAN RESULTS & PAIRING -->
@@ -3870,8 +3869,8 @@ body:not(.admin-mode) #adminReportModal .stat-item.breakdown {
         </div>
       </div>
 
-      <!-- QUICK ACTIONS -->
-      <div class="wifi-wizard-row" style="margin-bottom: 12px;">
+      <!-- QUICK ACTIONS (SHOWN ONLY WHEN CONNECTED) -->
+      <div id="wifiQuickActions" class="wifi-wizard-row" style="margin-bottom: 12px; display: none;">
         <button type="button" id="scanPrinterBtn" class="printer-action-btn printer-btn-neutral">Search printers</button>
         <button type="button" id="disconnectWifiPrinterBtn" class="printer-action-btn printer-btn-neutral">Disconnect</button>
       </div>
@@ -3899,9 +3898,9 @@ body:not(.admin-mode) #adminReportModal .stat-item.breakdown {
       <p id="btDeviceInfo" class="printer-helper-note">
         Pairs directly with a Bluetooth Low Energy thermal printer over HTTPS.
       </p>
-      <div class="printer-action-grid" style="margin-bottom: 12px;">
+      <div id="btActionGrid" class="printer-action-grid" style="margin-bottom: 12px; grid-template-columns: 1fr;">
         <button type="button" id="connectPrinterModalBtn" class="printer-action-btn printer-btn-primary">Connect Bluetooth</button>
-        <button type="button" id="disconnectBtPrinterBtn" class="printer-action-btn printer-btn-neutral">Disconnect</button>
+        <button type="button" id="disconnectBtPrinterBtn" class="printer-action-btn printer-btn-neutral" style="display: none;">Disconnect</button>
       </div>
     </div>
 
@@ -9011,8 +9010,28 @@ function refreshPrinterModeUI() {
     btConnectBtn.disabled = !navigator.bluetooth;
     btConnectBtn.innerText = btPrinterConnected ? '🔄 Reconnect Bluetooth' : '🔵 Connect Bluetooth';
   }
-  if (btDisconnectBtn) btDisconnectBtn.disabled = !btPrinterConnected;
-  if (wifiDisconnectBtn) wifiDisconnectBtn.disabled = !wifiPrinterConnected;
+  const btActionGrid = document.getElementById('btActionGrid');
+  if (btDisconnectBtn) {
+    btDisconnectBtn.style.display = btPrinterConnected ? '' : 'none';
+    btDisconnectBtn.disabled = !btPrinterConnected;
+  }
+  if (btActionGrid) {
+    btActionGrid.style.gridTemplateColumns = btPrinterConnected ? '1fr 1fr' : '1fr';
+  }
+  const wifiQuickActions = document.getElementById('wifiQuickActions');
+  const showWifiScan = wifiPrinterConnected || esp32BridgeReady;
+  if (wifiQuickActions) {
+    wifiQuickActions.style.display = showWifiScan ? 'flex' : 'none';
+  }
+  const wifiScanBtn = document.getElementById('scanPrinterBtn');
+  if (wifiScanBtn) {
+    wifiScanBtn.style.display = showWifiScan ? '' : 'none';
+    wifiScanBtn.style.flex = wifiPrinterConnected ? '' : '1';
+  }
+  if (wifiDisconnectBtn) {
+    wifiDisconnectBtn.style.display = wifiPrinterConnected ? '' : 'none';
+    wifiDisconnectBtn.disabled = !wifiPrinterConnected;
+  }
   if (btInfo) {
     btInfo.innerText = btPrinterConnected
       ? `Connected to "${btPrinterName || 'Bluetooth Printer'}" via Web Bluetooth.`
@@ -9091,6 +9110,7 @@ const ESP32_AP_SSID = 'UL-POS PRINTER AUTOCONNECT';
 let wifiWizardStep = 1; // 1 = Reconnect, 2 = Reset/AP Mode, 3 = Detect IP & Search Printer
 let wifiMixedContentDetected = false;
 let wifiMixedWarningDismissed = false;
+let esp32BridgeReady = false;
 
 function getRecentEsp32Ips() {
   let list = [];
@@ -9280,20 +9300,21 @@ function buildLanCandidateUrls(includeSubnetSweep = false) {
 
   if (!includeSubnetSweep) return candidates;
 
-  // 3) Expand around the current/recent IP subnet(s) so staff don't have to look up router DHCP tables
+  // 3) Expand around the current/recent IP subnet(s) first, then common store router subnets
   const prefixes = new Set();
   candidates.forEach(url => {
     const m = url.match(/https?:\/\/(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}/i);
     if (m && m[1] !== '192.168.4') prefixes.add(m[1]);
   });
-  if (prefixes.size === 0) {
-    prefixes.add('192.168.0');
-    prefixes.add('192.168.1');
-  }
+  prefixes.add('192.168.0');
+  prefixes.add('192.168.1');
 
-  // Prioritize common printer/DHCP range around .100-.150, then the rest of the /24
+  // Tier 2: check hot DHCP range (.100-.150) across all prefixes first
   prefixes.forEach(prefix => {
     for (let i = 100; i <= 150; i++) add(`http://${prefix}.${i}`);
+  });
+  // Tier 3: check remainder of each /24
+  prefixes.forEach(prefix => {
     for (let i = 2; i < 100; i++) add(`http://${prefix}.${i}`);
     for (let i = 151; i <= 254; i++) add(`http://${prefix}.${i}`);
   });
@@ -9301,18 +9322,69 @@ function buildLanCandidateUrls(includeSubnetSweep = false) {
   return candidates;
 }
 
+function probeEsp32QuickFirst(urls, timeoutMs = 2000) {
+  return new Promise((resolve) => {
+    if (!urls.length) return resolve({ ok: false, mixedContentBlocked: false });
+    let pending = urls.length;
+    let settled = false;
+    let sawMixed = false;
+    urls.forEach(u => {
+      probeEsp32Status(u, timeoutMs).then(res => {
+        if (settled) return;
+        if (res.ok) {
+          settled = true;
+          resolve(res);
+          return;
+        }
+        if (res.mixedContentBlocked) sawMixed = true;
+        pending--;
+        if (pending === 0) {
+          settled = true;
+          resolve({ ok: false, mixedContentBlocked: sawMixed });
+        }
+      });
+    });
+  });
+}
+
+async function probeEsp32Pool(urls, concurrency = 10, timeoutMs = 1500, onStep = null) {
+  if (!urls.length) return null;
+  let nextIdx = 0;
+  let done = 0;
+  let found = null;
+
+  const worker = async () => {
+    while (!found) {
+      const idx = nextIdx++;
+      if (idx >= urls.length) break;
+      const res = await probeEsp32Status(urls[idx], timeoutMs);
+      done++;
+      if (res.ok) {
+        found = res;
+        break;
+      }
+      if (onStep && (done % 6 === 0 || done === urls.length)) {
+        onStep(done, urls.length);
+      }
+    }
+  };
+
+  const count = Math.min(concurrency, urls.length);
+  await Promise.all(Array.from({ length: count }, () => worker()));
+  return found;
+}
+
 async function detectEsp32BridgeIp(options = {}) {
   const { includeSubnetSweep = false, onProgress = null } = options;
   const quickList = buildLanCandidateUrls(false);
 
-  // Fast parallel check of active + recent IPs + mDNS
+  // Tier 1: early-resolve check of active + recent IPs + mDNS
   if (onProgress) onProgress(`Checking ${quickList.length} saved & recent WiFi bridge address(es)...`);
-  const quickResults = await Promise.all(quickList.map(u => probeEsp32Status(u, 2000)));
-  const quickHit = quickResults.find(r => r.ok);
-  if (quickHit) return quickHit;
+  const quickHit = await probeEsp32QuickFirst(quickList, 2000);
+  if (quickHit.ok) return quickHit;
 
   // Check if the browser is blocking HTTP requests from HTTPS (Mixed Content)
-  if (quickResults.some(r => r.mixedContentBlocked)) {
+  if (quickHit.mixedContentBlocked) {
     return { ok: false, mixedContentBlocked: true, error: 'Blocked by browser HTTPS → HTTP security policy.' };
   }
 
@@ -9320,19 +9392,24 @@ async function detectEsp32BridgeIp(options = {}) {
     return { ok: false, error: 'No saved or recent ESP32 bridge responded.' };
   }
 
-  // Full subnet sweep in parallel batches (fast & avoids browser connection saturation)
+  // Tier 2 & 3: continuous sliding worker pool (no batch-stalling, gentle on mobile WiFi)
   const allCandidates = buildLanCandidateUrls(true).filter(u => !quickList.includes(u));
-  const batchSize = 24;
-  for (let i = 0; i < allCandidates.length; i += batchSize) {
-    const batch = allCandidates.slice(i, i + batchSize);
-    if (onProgress) {
-      const done = Math.min(i + batch.length, allCandidates.length);
-      onProgress(`Searching store WiFi for ESP32 IP (${done}/${allCandidates.length})...`);
+  const foundFirstPass = await probeEsp32Pool(
+    allCandidates,
+    10,
+    1500,
+    (done, total) => {
+      if (onProgress) onProgress(`Searching store WiFi for ESP32 IP (${done}/${total})...`);
     }
-    const batchResults = await Promise.all(batch.map(u => probeEsp32Status(u, 1100)));
-    const found = batchResults.find(r => r.ok);
-    if (found) return found;
-  }
+  );
+  if (foundFirstPass) return foundFirstPass;
+
+  // One automatic quick retry pass to catch cold ARP / freshly rebooted ESP32 bridges on the first tap
+  if (onProgress) onProgress('Confirming store WiFi scan (retry)...');
+  await new Promise(r => setTimeout(r, 350));
+  const retryTargets = [...new Set([...quickList, ...allCandidates.slice(0, 102)])];
+  const foundRetry = await probeEsp32Pool(retryTargets, 8, 1800);
+  if (foundRetry) return foundRetry;
 
   return { ok: false, error: 'Could not find ESP32 on the current WiFi network.' };
 }
@@ -9349,6 +9426,7 @@ function openPrinterModal() {
   const pairSection = document.getElementById('manualPairSection');
   if (pairSection) pairSection.style.display = 'none';
   wifiMixedWarningDismissed = false;
+  esp32BridgeReady = !!wifiPrinterConnected;
   setWifiWizardProgress(1, '');
   setWifiWizardProgress(3, '');
   setWifiWizardStep(1);
@@ -9402,35 +9480,41 @@ async function applyDetectedEsp32AndConnect(foundUrl, statusPayload = null, opti
     return { connected: true, scanning: false };
   }
 
-  // Try connecting to the last paired Bluetooth printer on the ESP32 bridge
-  setPrinterModalStatus('🔄', 'ESP32 Found — Connecting Printer...', target, '#f59e0b');
-  try {
-    const connController = new AbortController();
-    const connTimeoutId = setTimeout(() => connController.abort(), 10000);
-    let connRes;
+  // Bridge is reachable! Reveal "Search printers" button right away
+  esp32BridgeReady = true;
+  refreshPrinterModeUI();
+
+  // Only attempt auto /bt/connect when the bridge already has a paired printer MAC
+  if (status.mac) {
+    setPrinterModalStatus('🔄', 'ESP32 Found — Connecting Printer...', target, '#f59e0b');
     try {
-      connRes = await fetch(`${target}/bt/connect`, { method: 'POST', signal: connController.signal, cache: 'no-store' });
-    } finally {
-      clearTimeout(connTimeoutId);
-    }
-    if (connRes.ok) {
-      const connData = await connRes.json().catch(() => ({}));
-      if (connData && connData.ok) {
-        if (btPrinterConnected) disconnectBluetoothPrinter();
-        wifiPrinterConnected = true;
-        activePrinterMode = 'wifi';
-        wifiPrinterMac = connData.mac || wifiPrinterMac || '';
-        wifiPrinterName = (connData.name && connData.name !== '(no name)' ? connData.name.trim() : '') || getSavedPrinterName(wifiPrinterMac) || wifiPrinterName || 'WiFi Printer';
-        saveRecentEsp32Ip(target, { printerName: wifiPrinterName, mac: wifiPrinterMac });
-        syncPrinterAPI();
-        startPrinterHealthCheck();
-        setWifiWizardStep(1);
-        if (closeOnConnected) document.getElementById('printerModal').style.display = 'none';
-        return { connected: true, scanning: false };
+      const connController = new AbortController();
+      const connTimeoutId = setTimeout(() => connController.abort(), 4500);
+      let connRes;
+      try {
+        connRes = await fetch(`${target}/bt/connect`, { method: 'POST', signal: connController.signal, cache: 'no-store' });
+      } finally {
+        clearTimeout(connTimeoutId);
       }
+      if (connRes.ok) {
+        const connData = await connRes.json().catch(() => ({}));
+        if (connData && connData.ok) {
+          if (btPrinterConnected) disconnectBluetoothPrinter();
+          wifiPrinterConnected = true;
+          activePrinterMode = 'wifi';
+          wifiPrinterMac = connData.mac || wifiPrinterMac || '';
+          wifiPrinterName = (connData.name && connData.name !== '(no name)' ? connData.name.trim() : '') || getSavedPrinterName(wifiPrinterMac) || wifiPrinterName || 'WiFi Printer';
+          saveRecentEsp32Ip(target, { printerName: wifiPrinterName, mac: wifiPrinterMac });
+          syncPrinterAPI();
+          startPrinterHealthCheck();
+          setWifiWizardStep(1);
+          if (closeOnConnected) document.getElementById('printerModal').style.display = 'none';
+          return { connected: true, scanning: false };
+        }
+      }
+    } catch (connErr) {
+      console.warn('Auto /bt/connect failed, proceeding to printer search:', connErr?.message || connErr);
     }
-  } catch (connErr) {
-    console.warn('Auto /bt/connect failed, proceeding to printer search:', connErr?.message || connErr);
   }
 
   // Bridge IS reachable! Save IP & immediately start searching for printers
@@ -9439,7 +9523,7 @@ async function applyDetectedEsp32AndConnect(foundUrl, statusPayload = null, opti
     setWifiWizardStep(3);
     setWifiWizardProgress(3, `✅ Connected to ESP32 at ${target.replace(/^https?:\/\//i, '')}. Searching for Bluetooth printers...`);
     setPrinterModalStatus('🔍', 'ESP32 Ready — Searching Printers...', target, '#3b82f6');
-    await handleScanPrinters();
+    await handleScanPrinters({ skipStatusCheck: true });
     return { connected: false, scanning: true, bridgeFound: true };
   }
   return { connected: false, scanning: false, bridgeFound: true };
@@ -9763,9 +9847,12 @@ async function handleAutoConnectWifi() {
 
 async function handleDetectIpAndScanPrinter() {
   const btn = document.getElementById('wifiDetectAndScanBtn');
-  if (btn) btn.disabled = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Scanning WiFi...';
+  }
   setWifiWizardStep(3);
-  setWifiWizardProgress(3, 'Scanning recent IPs & store WiFi for ESP32 bridge...');
+  setWifiWizardProgress(3, 'Scanning store WiFi for ESP32 bridge...');
   setPrinterModalStatus('📡', 'Detecting ESP32 IP...', 'Checking recent & local WiFi addresses', '#3b82f6');
 
   try {
@@ -9780,8 +9867,8 @@ async function handleDetectIpAndScanPrinter() {
         setWifiWizardProgress(3, 'Blocked by browser HTTPS → HTTP rule. Enable "Insecure content: Allow" in Site settings, or switch to the Bluetooth tab.');
         setPrinterModalStatus('⚠️', 'Blocked by HTTPS / HTTP Policy', 'Allow "Insecure content" or use Bluetooth', '#f97316');
       } else {
-        setWifiWizardProgress(3, 'No ESP32 found yet. Make sure this device is on the same store WiFi, or type the IP shown on the ESP32 portal above.');
-        setPrinterModalStatus('❌', 'ESP32 Not Detected', 'Enter IP manually or repeat Step 2', '#ef4444');
+        setWifiWizardProgress(3, 'No ESP32 found yet. Make sure this device is on the same store WiFi, or open "Enter IP manually" below.');
+        setPrinterModalStatus('❌', 'ESP32 Not Detected', 'Try again or enter IP manually', '#ef4444');
       }
       return;
     }
@@ -9798,7 +9885,10 @@ async function handleDetectIpAndScanPrinter() {
     setWifiWizardProgress(3, `❌ ${err?.message || 'Detection failed.'}`);
     setPrinterModalStatus('❌', 'Connection Failed', err?.message || 'Try entering IP manually', '#ef4444');
   } finally {
-    if (btn) btn.disabled = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Auto-detect and scan';
+    }
   }
 }
 
@@ -9829,7 +9919,8 @@ async function handleConnectQuickIp() {
   }
 }
 
-async function handleScanPrinters() {
+async function handleScanPrinters(options = {}) {
+  const { skipStatusCheck = false } = options || {};
   const results = document.getElementById('printerScanResults');
   const scanBtn = document.getElementById('scanPrinterBtn');
   if (!results) return;
@@ -9839,21 +9930,24 @@ async function handleScanPrinters() {
   results.innerHTML = `<div style="text-align:center;padding:18px;color:#64748b;">Scanning for Bluetooth printers via ESP32...</div>`;
 
   try {
-    try {
-      const stCtrl = new AbortController();
-      const stTimer = setTimeout(() => stCtrl.abort(), 2000);
+    if (!skipStatusCheck) {
       try {
-        const stRes = await fetch(`${ESP32_PRINTER_URL}/status`, { signal: stCtrl.signal, cache: 'no-store' });
-        if (stRes.ok) {
-          const stData = await stRes.json();
-          if (stData.fw) wifiPrinterFw = stData.fw;
-          if (stData.pin) wifiPrinterPin = String(stData.pin);
-          refreshPrinterModeUI();
+        const stCtrl = new AbortController();
+        const stTimer = setTimeout(() => stCtrl.abort(), 1500);
+        try {
+          const stRes = await fetch(`${ESP32_PRINTER_URL}/status`, { signal: stCtrl.signal, cache: 'no-store' });
+          if (stRes.ok) {
+            const stData = await stRes.json();
+            if (stData.fw) wifiPrinterFw = stData.fw;
+            if (stData.pin) wifiPrinterPin = String(stData.pin);
+            esp32BridgeReady = true;
+            refreshPrinterModeUI();
+          }
+        } finally {
+          clearTimeout(stTimer);
         }
-      } finally {
-        clearTimeout(stTimer);
-      }
-    } catch (e) {}
+      } catch (e) {}
+    }
 
     const res = await fetch(`${ESP32_PRINTER_URL}/bt/scan`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

@@ -8463,6 +8463,13 @@ let btPrinterDevice = null;
 let printerCharacteristic = null;
 let btPrinterConnected = false;
 let btPrinterName = '';
+let btSafeChunkSize = null;
+let btPreferWithoutResponse = false;
+
+// Shared print job state (serialization, cancellation, diagnostics)
+let isPrintJobActive = false;
+let activePrintAbortController = null;
+let lastPrinterError = '';
 
 // Unified flag
 let isPrinterConnected = false;
@@ -8538,6 +8545,9 @@ function syncPrinterAPI() {
     isBluetooth: activePrinterMode === 'bluetooth' && btPrinterConnected,
     mac: activePrinterMode === 'wifi' ? wifiPrinterMac : '',
     name: activePrinterMode === 'wifi' ? wifiPrinterName : btPrinterName,
+    lastError: lastPrinterError,
+    isPrinting: isPrintJobActive,
+    cancelPrint: cancelActivePrintJob,
     printReceipt: printReceipt,
     openDrawer: openCashDrawer,
     printPrizeVoucher: printPrizeVoucher,
@@ -8545,6 +8555,197 @@ function syncPrinterAPI() {
     printSettlementReport: printSettlementReport
   };
   updatePrinterStatusUI();
+}
+
+function createAbortError(message = 'Print cancelled') {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
+}
+
+function isAbortLikeError(err) {
+  return err?.name === 'AbortError' || /cancelled|canceled/i.test(String(err?.message || ''));
+}
+
+function cancelActivePrintJob() {
+  if (activePrintAbortController && !activePrintAbortController.signal.aborted) {
+    lastPrinterError = 'Print cancelled';
+    activePrintAbortController.abort(createAbortError('Print cancelled'));
+  }
+}
+
+function sleepWithSignal(ms, signal) {
+  if (ms <= 0) {
+    return signal?.aborted ? Promise.reject(createAbortError()) : Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(createAbortError());
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(createAbortError());
+    };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function createLinkedAbortController(parentSignal, timeoutMs) {
+  const controller = new AbortController();
+  let timedOut = false;
+  let timer = null;
+
+  const onParentAbort = () => {
+    controller.abort(parentSignal.reason || createAbortError());
+  };
+
+  if (parentSignal) {
+    if (parentSignal.aborted) {
+      onParentAbort();
+    } else {
+      parentSignal.addEventListener('abort', onParentAbort, { once: true });
+    }
+  }
+
+  if (timeoutMs > 0) {
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort(createAbortError(`Request timed out after ${Math.round(timeoutMs / 1000)}s`));
+    }, timeoutMs);
+  }
+
+  return {
+    signal: controller.signal,
+    didTimeout: () => timedOut,
+    cleanup: () => {
+      if (timer) clearTimeout(timer);
+      if (parentSignal) parentSignal.removeEventListener('abort', onParentAbort);
+    }
+  };
+}
+
+function withPromiseTimeout(promise, timeoutMs, signal, timeoutMessage = 'Printer write timed out') {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (fn, val) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+      fn(val);
+    };
+    const onAbort = () => finish(reject, createAbortError('Print cancelled'));
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    const timer = setTimeout(() => {
+      finish(reject, new Error(timeoutMessage));
+    }, timeoutMs);
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    Promise.resolve(promise).then(
+      res => finish(resolve, res),
+      err => finish(reject, err)
+    );
+  });
+}
+
+function sanitizeEscPosText(value) {
+  const raw = String(value ?? '');
+  return raw
+    .replace(/[\u2013\u2014\u2212]/g, '-')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\u2026/g, '...')
+    .replace(/[\u2022\u00B7]/g, '*')
+    .replace(/\u00D7/g, 'x')
+    .replace(/\u00A0/g, ' ')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x09\x0A\x0D\x20-\x7E]/g, '');
+}
+
+function encodeAsciiBytes(value) {
+  const clean = sanitizeEscPosText(value);
+  const out = new Uint8Array(clean.length);
+  for (let i = 0; i < clean.length; i++) {
+    out[i] = clean.charCodeAt(i);
+  }
+  return out;
+}
+
+function appendAsciiBytes(target, value) {
+  const clean = sanitizeEscPosText(value);
+  for (let i = 0; i < clean.length; i++) {
+    target.push(clean.charCodeAt(i));
+  }
+}
+
+async function fetchWithTimeout(url, fetchOptions = {}, timeoutMs = 10000, parentSignal = null) {
+  const linked = createLinkedAbortController(parentSignal, timeoutMs);
+  try {
+    return await fetch(url, {
+      ...fetchOptions,
+      signal: linked.signal
+    });
+  } catch (err) {
+    if (linked.didTimeout()) {
+      const timeoutErr = new Error(`Printer request timed out after ${Math.round(timeoutMs / 1000)}s`);
+      timeoutErr.name = 'TimeoutError';
+      throw timeoutErr;
+    }
+    throw err;
+  } finally {
+    linked.cleanup();
+  }
+}
+
+async function withPrintJob(jobLabel, options = {}, runner) {
+  if (isPrintJobActive) {
+    const busyMsg = 'Another print job is still running. Please wait or cancel it first.';
+    lastPrinterError = busyMsg;
+    syncPrinterAPI();
+    throw new Error(busyMsg);
+  }
+
+  const callerSignal = options?.signal || null;
+  if (callerSignal?.aborted) {
+    lastPrinterError = 'Print cancelled';
+    syncPrinterAPI();
+    throw createAbortError('Print cancelled');
+  }
+
+  const jobController = new AbortController();
+  const onCallerAbort = () => {
+    jobController.abort(callerSignal.reason || createAbortError('Print cancelled'));
+  };
+  if (callerSignal) callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+
+  isPrintJobActive = true;
+  activePrintAbortController = jobController;
+  isWifiPrinting = true;
+  lastPrinterError = '';
+  syncPrinterAPI();
+
+  try {
+    return await runner(jobController.signal);
+  } catch (err) {
+    lastPrinterError = isAbortLikeError(err) ? 'Print cancelled' : (err?.message || `${jobLabel} print failed`);
+    throw err;
+  } finally {
+    if (callerSignal) callerSignal.removeEventListener('abort', onCallerAbort);
+    if (activePrintAbortController === jobController) {
+      activePrintAbortController = null;
+    }
+    isPrintJobActive = false;
+    isWifiPrinting = false;
+    syncPrinterAPI();
+  }
 }
 
 function refreshPrinterModeUI() {
@@ -8785,10 +8986,10 @@ async function disconnectWifiPrinter() {
   stopPrinterHealthCheck();
   if (wifiPrinterConnected) {
     try {
-      await fetch(`${ESP32_PRINTER_URL}/bt/disconnect`, {
+      await fetchWithTimeout(`${ESP32_PRINTER_URL}/bt/disconnect`, {
         method: 'POST',
         cache: 'no-store'
-      }).catch(() => {});
+      }, 3000).catch(() => {});
     } catch (e) { /* ignore */ }
   }
   wifiPrinterConnected = false;
@@ -8802,7 +9003,7 @@ let isWifiPrinting = false;
 function startPrinterHealthCheck() {
   stopPrinterHealthCheck();
   printerHealthCheckInterval = setInterval(async () => {
-    if (!wifiPrinterConnected || activePrinterMode !== 'wifi' || isWifiPrinting) return;
+    if (!wifiPrinterConnected || activePrinterMode !== 'wifi' || isWifiPrinting || isPrintJobActive) return;
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000);
@@ -8865,45 +9066,72 @@ async function readEsp32ErrorBody(res) {
   }
 }
 
-async function postWifiChunk(formBody, chunkIndex, totalChunks, chunkMeta = {}) {
+async function postWifiChunk(formBody, chunkIndex, totalChunks, chunkMeta = {}, options = {}) {
+  const signal = options.signal || null;
+  if (signal?.aborted) throw createAbortError('Print cancelled');
+
   // v17 reads raw server.arg("plain") directly when Content-Type is text/plain (skips buggy WebServer form parser).
   // v16 reads server.arg("data"), which requires application/x-www-form-urlencoded.
   const contentType = chunkMeta.useRawPlain
     ? 'text/plain;charset=UTF-8'
     : 'application/x-www-form-urlencoded';
 
-  const sendOnce = () => fetch(`${ESP32_PRINTER_URL}/print`, {
+  const sendOnce = () => fetchWithTimeout(`${ESP32_PRINTER_URL}/print`, {
     method: 'POST',
     headers: { 'Content-Type': contentType },
     body: formBody,
     cache: 'no-store'
-  });
+  }, 10000, signal);
 
   let res;
   try {
     res = await sendOnce();
   } catch (networkErr) {
-    // ESP32 WebServer often resets reused keep-alive sockets or chokes on rapid bursts; wait & retry once
-    await new Promise(resolve => setTimeout(resolve, 260));
-    try {
-      res = await sendOnce();
-    } catch (retryErr) {
-      if (isMixedContentEsp32Url(ESP32_PRINTER_URL) && isNetworkFetchError(retryErr)) {
-        throw new Error(formatWifiFetchError(retryErr));
-      }
-      throw new Error(
-        `Connection reset at ${ESP32_PRINTER_URL}/print (chunk ${chunkIndex + 1}/${totalChunks}). ` +
-        `Check that the ESP32 is powered on, on the same WiFi, and not rebooting.`
-      );
+    if (isAbortLikeError(networkErr) || signal?.aborted) {
+      throw createAbortError('Print cancelled');
     }
+    if (isMixedContentEsp32Url(ESP32_PRINTER_URL) && isNetworkFetchError(networkErr)) {
+      throw new Error(formatWifiFetchError(networkErr));
+    }
+    const reason = networkErr?.name === 'TimeoutError'
+      ? `timed out sending chunk ${chunkIndex + 1}/${totalChunks}`
+      : `connection reset at chunk ${chunkIndex + 1}/${totalChunks}`;
+    const err = new Error(
+      `WiFi printer ${reason} (${ESP32_PRINTER_URL}/print). ` +
+      `Check that the ESP32 and printer are powered on and on the same WiFi.`
+    );
+    err.retryable = true;
+    err.isTimeout = networkErr?.name === 'TimeoutError';
+    throw err;
   }
 
   if (res.status === 503) {
-    const reconnectRes = await fetch(`${ESP32_PRINTER_URL}/bt/connect`, { method: 'POST', cache: 'no-store' });
-    const reconnectData = await reconnectRes.json();
-    if (reconnectData.ok) {
-      res = await sendOnce();
+    let reconnectOk = false;
+    try {
+      const reconnectRes = await fetchWithTimeout(`${ESP32_PRINTER_URL}/bt/connect`, {
+        method: 'POST',
+        cache: 'no-store'
+      }, 12000, signal);
+      if (reconnectRes.ok) {
+        const rawReconnect = await reconnectRes.text();
+        try {
+          const reconnectData = JSON.parse(rawReconnect);
+          reconnectOk = !!reconnectData.ok;
+        } catch (e) {
+          reconnectOk = /^ok/i.test(rawReconnect.trim());
+        }
+      }
+    } catch (reconnectErr) {
+      if (isAbortLikeError(reconnectErr) || signal?.aborted) {
+        throw createAbortError('Print cancelled');
+      }
+      throw new Error(`WiFi printer lost BT link mid-print (chunk ${chunkIndex + 1}/${totalChunks}) and reconnect failed: ${reconnectErr.message || 'timeout'}`);
     }
+    if (!reconnectOk) {
+      throw new Error(`WiFi printer lost BT link mid-print (chunk ${chunkIndex + 1}/${totalChunks}). Reconnect the printer and try again.`);
+    }
+    await sleepWithSignal(300, signal);
+    res = await sendOnce();
   }
 
   if (!res.ok) {
@@ -8924,7 +9152,10 @@ async function postWifiChunk(formBody, chunkIndex, totalChunks, chunkMeta = {}) 
         ? '\nHint: Your ESP32 firmware may reject binary/logo bytes on /print. Try unchecking "Print logo on receipts" or re-flashing the updated firmware (.ino).'
         : '\nHint: Check that the ESP32 /print endpoint accepts POST application/x-www-form-urlencoded with data=.')
       : '';
-    throw new Error(`HTTP ${res.status}${detailSuffix} (chunk ${chunkIndex + 1}/${totalChunks})${hint}`);
+    const httpErr = new Error(`HTTP ${res.status}${detailSuffix} (chunk ${chunkIndex + 1}/${totalChunks})${hint}`);
+    httpErr.status = res.status;
+    httpErr.isEmptyBody400 = res.status === 400 && /empty body/i.test(serverDetail);
+    throw httpErr;
   }
 
   const rawOkText = await res.text();
@@ -8941,7 +9172,29 @@ async function postWifiChunk(formBody, chunkIndex, totalChunks, chunkMeta = {}) 
   return true;
 }
 
-async function sendWifiData(data) {
+function getEscPosCommandLengthAt(byteSlice, index) {
+  const b = byteSlice[index];
+  if (b === 0x1B) {
+    const next = byteSlice[index + 1];
+    if (next === 0x40) return 2; // ESC @
+    if (next === 0x61 || next === 0x45 || next === 0x21 || next === 0x52 || next === 0x64) return 3; // ESC a/E/!/R/d n
+    if (next === 0x70) return 5; // ESC p m t1 t2
+    return 2;
+  }
+  if (b === 0x1D) {
+    const next = byteSlice[index + 1];
+    if (next === 0x21 || next === 0x68 || next === 0x77) return 3; // GS !/h/w n
+    if (next === 0x56) return 4; // GS V m n
+    return 2;
+  }
+  return 1;
+}
+
+async function sendWifiData(data, options = {}) {
+  const signal = options.signal || null;
+  const onBytesSent = options.onBytesSent || null;
+  const isBinarySegment = !!options.isBinary;
+
   let bytes;
   if (data instanceof Uint8Array) {
     bytes = data;
@@ -8965,8 +9218,8 @@ async function sendWifiData(data) {
   // v17 exposes fw:"v17" and parses raw POST body directly in a single pass.
   const useV16Compat = (wifiPrinterFw !== 'v17');
 
-  // Safe chunk limits so ESP32 WebServer never drops the body (400 "empty body") or resets TCP.
-  // Also auto-retries with half-size chunks if the ESP32 ever rejects a chunk with HTTP 400 "empty body".
+  // Conservative thermal-buffer-friendly chunk limits so neither the ESP32 WebServer nor the
+  // classic Bluetooth SPP thermal printer's internal RX buffer overflows mid-receipt.
   function buildWifiChunks(byteSlice, maxEncodedLen, hardMaxEncodedLen) {
     const out = [];
     let buf = '';
@@ -8975,15 +9228,24 @@ async function sendWifiData(data) {
     let hasNullByte = false;
     let hasHighByte = false;
 
-    for (let i = 0; i < byteSlice.length; i++) {
-      const b = byteSlice[i];
-      const singleToken = encodeByteForEsp32Form(b);
-      const token = (useV16Compat && singleToken.startsWith('%'))
-        ? ('%25' + singleToken.slice(1))
-        : singleToken;
-      const exceedsSoft = buf.length > 0 && buf.length + token.length > maxEncodedLen;
-      const exceedsHard = buf.length > 0 && buf.length + token.length > hardMaxEncodedLen;
-      if ((exceedsSoft && b !== 0x00) || exceedsHard) {
+    for (let i = 0; i < byteSlice.length; ) {
+      const cmdLen = Math.min(getEscPosCommandLengthAt(byteSlice, i), byteSlice.length - i);
+      let groupToken = '';
+      let groupNull = false;
+      let groupHigh = false;
+      for (let k = 0; k < cmdLen; k++) {
+        const b = byteSlice[i + k];
+        const singleToken = encodeByteForEsp32Form(b);
+        groupToken += (useV16Compat && singleToken.startsWith('%'))
+          ? ('%25' + singleToken.slice(1))
+          : singleToken;
+        if (b === 0x00) groupNull = true;
+        if (b >= 0x80) groupHigh = true;
+      }
+
+      const exceedsSoft = buf.length > 0 && buf.length + groupToken.length > maxEncodedLen;
+      const exceedsHard = buf.length > 0 && buf.length + groupToken.length > hardMaxEncodedLen;
+      if ((exceedsSoft && !groupNull) || exceedsHard) {
         out.push({
           body: 'data=' + buf,
           rawSlice: byteSlice.subarray(rawStart, rawStart + rawLength),
@@ -8992,17 +9254,18 @@ async function sendWifiData(data) {
           hasHighByte,
           useRawPlain: !useV16Compat
         });
-        buf = token;
+        buf = groupToken;
         rawStart = i;
-        rawLength = 1;
-        hasNullByte = b === 0x00;
-        hasHighByte = b >= 0x80;
+        rawLength = cmdLen;
+        hasNullByte = groupNull;
+        hasHighByte = groupHigh;
       } else {
-        buf += token;
-        rawLength += 1;
-        if (b === 0x00) hasNullByte = true;
-        if (b >= 0x80) hasHighByte = true;
+        buf += groupToken;
+        rawLength += cmdLen;
+        if (groupNull) hasNullByte = true;
+        if (groupHigh) hasHighByte = true;
       }
+      i += cmdLen;
     }
     if (buf.length > 0) {
       out.push({
@@ -9018,43 +9281,66 @@ async function sendWifiData(data) {
   }
 
   async function sendChunkWithAdaptiveRetry(chunk, idx, total, depth = 0) {
+    if (signal?.aborted) throw createAbortError('Print cancelled');
     try {
-      await postWifiChunk(chunk.body, idx, total, chunk);
+      await postWifiChunk(chunk.body, idx, total, chunk, { signal });
+      if (onBytesSent) onBytesSent(chunk.rawLength);
     } catch (err) {
-      const isEmptyBody400 = /HTTP 400:\s*empty body/i.test(err?.message || '');
-      if (isEmptyBody400 && depth < 3 && chunk.rawLength > 80) {
+      if (isAbortLikeError(err) || signal?.aborted) throw createAbortError('Print cancelled');
+
+      const canSplit400 = (err?.isEmptyBody400 || /HTTP 400:\s*empty body/i.test(err?.message || '')) && depth < 3 && chunk.rawLength > 48;
+      if (canSplit400) {
         const mid = Math.floor(chunk.rawSlice.length / 2);
+        const softCap = Math.max(180, Math.floor(chunk.body.length / 2));
         const subChunks = [
-          ...buildWifiChunks(chunk.rawSlice.subarray(0, mid), 600, 800),
-          ...buildWifiChunks(chunk.rawSlice.subarray(mid), 600, 800)
+          ...buildWifiChunks(chunk.rawSlice.subarray(0, mid), softCap, softCap + 120),
+          ...buildWifiChunks(chunk.rawSlice.subarray(mid), softCap, softCap + 120)
         ];
         console.warn(`ESP32 returned 400 empty body; splitting chunk ${idx + 1}/${total} into ${subChunks.length} smaller parts`);
+        await sleepWithSignal(220, signal);
         for (let s = 0; s < subChunks.length; s++) {
           await sendChunkWithAdaptiveRetry(subChunks[s], s, subChunks.length, depth + 1);
           if (s + 1 < subChunks.length) {
-            await new Promise(resolve => setTimeout(resolve, 15));
+            await sleepWithSignal(isBinarySegment ? 95 : 65, signal);
           }
         }
         return;
       }
+
+      if (err?.retryable && depth < 2) {
+        const backoffMs = 350 * (depth + 1);
+        console.warn(`Retrying WiFi chunk ${idx + 1}/${total} in ${backoffMs}ms after transient error:`, err.message);
+        await sleepWithSignal(backoffMs, signal);
+        await sendChunkWithAdaptiveRetry(chunk, idx, total, depth + 1);
+        return;
+      }
+
       throw err;
     }
   }
 
-  const MAX_ENCODED_LEN = useV16Compat ? 1100 : 1800;
-  const HARD_MAX_ENCODED_LEN = useV16Compat ? 1350 : 2100;
+  // Keep chunks small & paced so thermal printers finish burning each slice without buffer overflow
+  const MAX_ENCODED_LEN = useV16Compat ? 520 : 640;
+  const HARD_MAX_ENCODED_LEN = useV16Compat ? 680 : 820;
   const chunks = buildWifiChunks(bytes, MAX_ENCODED_LEN, HARD_MAX_ENCODED_LEN);
 
-  isWifiPrinting = true;
+  const ownsWifiFlag = !isPrintJobActive;
+  if (ownsWifiFlag) isWifiPrinting = true;
   try {
     for (let c = 0; c < chunks.length; c++) {
-      await sendChunkWithAdaptiveRetry(chunks[c], c, chunks.length);
+      if (signal?.aborted) throw createAbortError('Print cancelled');
+      const chunk = chunks[c];
+      await sendChunkWithAdaptiveRetry(chunk, c, chunks.length);
       if (c + 1 < chunks.length) {
-        await new Promise(resolve => setTimeout(resolve, 10));
+        const hasRasterBytes = isBinarySegment || chunk.hasNullByte || chunk.hasHighByte;
+        const delayMs = hasRasterBytes
+          ? (useV16Compat ? 105 : 90)
+          : (useV16Compat ? 70 : 55);
+        await sleepWithSignal(delayMs, signal);
       }
     }
   } finally {
-    isWifiPrinting = false;
+    if (ownsWifiFlag) isWifiPrinting = false;
   }
 
   wifiPrinterConnected = true;
@@ -9088,10 +9374,11 @@ async function tryAutoConnectPrinter() {
       return true;
     }
 
-    const connRes = await fetch(`${ESP32_PRINTER_URL}/bt/connect`, {
+    const connRes = await fetchWithTimeout(`${ESP32_PRINTER_URL}/bt/connect`, {
       method: 'POST',
       cache: 'no-store'
-    });
+    }, 10000);
+    if (!connRes.ok) return false;
     const connData = await connRes.json();
     if (connData.ok) {
       wifiPrinterConnected = true;
@@ -9381,7 +9668,13 @@ function handleBtDisconnected() {
   btPrinterConnected = false;
   printerCharacteristic = null;
   gattServer = null;
+  btSafeChunkSize = null;
+  btPreferWithoutResponse = false;
   if (activePrinterMode === 'bluetooth') activePrinterMode = null;
+  if (activePrintAbortController && !activePrintAbortController.signal.aborted) {
+    lastPrinterError = 'Bluetooth printer disconnected mid-print.';
+    activePrintAbortController.abort(new Error(lastPrinterError));
+  }
   syncPrinterAPI();
 }
 
@@ -9430,6 +9723,8 @@ async function connectBluetoothPrinter() {
     if (wifiPrinterConnected) await disconnectWifiPrinter();
 
     printerCharacteristic = foundChar;
+    btSafeChunkSize = null;
+    btPreferWithoutResponse = !foundChar.properties.write && !!foundChar.properties.writeWithoutResponse;
     btPrinterConnected = true;
     btPrinterName = device.name || 'Bluetooth Printer';
     activePrinterMode = 'bluetooth';
@@ -9459,42 +9754,114 @@ function disconnectBluetoothPrinter() {
     gattServer = null;
   }
   printerCharacteristic = null;
+  btSafeChunkSize = null;
+  btPreferWithoutResponse = false;
   btPrinterConnected = false;
   btPrinterName = '';
   if (activePrinterMode === 'bluetooth') activePrinterMode = null;
 }
 
-async function sendBluetoothChunkedData(data, chunkSize = 500) {
-  if (!printerCharacteristic) return false;
-  const bytes = data instanceof Uint8Array ? data : new TextEncoder().encode(String(data));
-  const useWithoutResponse = !printerCharacteristic.properties.write && printerCharacteristic.properties.writeWithoutResponse;
+async function sendBluetoothChunkedData(data, chunkSize = 64, options = {}) {
+  const signal = options.signal || null;
+  const onBytesSent = options.onBytesSent || null;
+  const isBinarySegment = !!options.isBinary;
 
-  async function writeChunk(chunk) {
-    if (useWithoutResponse && printerCharacteristic.writeValueWithoutResponse) {
-      await printerCharacteristic.writeValueWithoutResponse(chunk);
-    } else if (printerCharacteristic.writeValueWithResponse) {
-      await printerCharacteristic.writeValueWithResponse(chunk);
-    } else {
-      await printerCharacteristic.writeValue(chunk);
-    }
+  if (!printerCharacteristic || !gattServer?.connected) {
+    throw new Error('Bluetooth printer is not connected. Please reconnect.');
+  }
+  const bytes = data instanceof Uint8Array ? data : encodeAsciiBytes(String(data));
+  if (bytes.length === 0) return true;
+
+  const canWriteWithResponse = !!printerCharacteristic.properties.write;
+  const canWriteWithoutResponse = !!printerCharacteristic.properties.writeWithoutResponse;
+
+  // Use conservative BLE MTU-safe defaults so cheap 58mm/80mm thermal printers never overflow RX buffers.
+  // - writeWithoutResponse: 20 bytes (standard ATT MTU 23 payload)
+  // - writeWithResponse: 64 bytes (auto-shrinks 64 -> 32 -> 20 on any GATT/size/timeout error)
+  let useWithoutResponse = btPreferWithoutResponse || (!canWriteWithResponse && canWriteWithoutResponse);
+  let effectiveChunkSize = btSafeChunkSize || (useWithoutResponse ? 20 : Math.min(chunkSize || 64, 64));
+  if (useWithoutResponse) {
+    effectiveChunkSize = Math.min(effectiveChunkSize, 20);
   }
 
-  let effectiveChunkSize = useWithoutResponse ? Math.min(chunkSize, 200) : chunkSize;
-  const chunkDelayMs = useWithoutResponse ? 12 : 18;
+  async function writeChunkOnce(chunk, withoutResp) {
+    let writePromise;
+    if (withoutResp && printerCharacteristic.writeValueWithoutResponse) {
+      writePromise = printerCharacteristic.writeValueWithoutResponse(chunk);
+    } else if (!withoutResp && printerCharacteristic.writeValueWithResponse) {
+      writePromise = printerCharacteristic.writeValueWithResponse(chunk);
+    } else {
+      writePromise = printerCharacteristic.writeValue(chunk);
+    }
+    return withPromiseTimeout(
+      writePromise,
+      5000,
+      signal,
+      'Bluetooth write timed out (printer stalled or out of range)'
+    );
+  }
+
   let offset = 0;
+  let retriesAtOffset = 0;
   while (offset < bytes.length) {
+    if (signal?.aborted) throw createAbortError('Print cancelled');
+    if (!btPrinterConnected || !printerCharacteristic || !gattServer?.connected) {
+      throw new Error('Bluetooth printer disconnected mid-print. Please reconnect and reprint.');
+    }
+
     const chunk = bytes.slice(offset, offset + effectiveChunkSize);
     try {
-      await writeChunk(chunk);
-      await new Promise(resolve => setTimeout(resolve, chunkDelayMs));
-      offset += effectiveChunkSize;
+      await writeChunkOnce(chunk, useWithoutResponse);
+      offset += chunk.length;
+      retriesAtOffset = 0;
+      if (onBytesSent) onBytesSent(chunk.length);
+
+      if (offset < bytes.length) {
+        const delayMs = isBinarySegment
+          ? (useWithoutResponse ? 30 : 38)
+          : (useWithoutResponse ? 22 : 28);
+        await sleepWithSignal(delayMs, signal);
+      }
     } catch (err) {
-      if (effectiveChunkSize > 100 && err?.message && /length|size|gatt/i.test(err.message)) {
-        effectiveChunkSize = 100;
+      if (isAbortLikeError(err) || signal?.aborted) {
+        throw createAbortError('Print cancelled');
+      }
+      if (!gattServer?.connected) {
+        throw new Error('Bluetooth printer disconnected mid-print. Please reconnect and reprint.');
+      }
+
+      const isTimeoutErr = /timed out/i.test(String(err?.message || ''));
+
+      // Step chunk size down safely toward ATT MTU-23 (20 bytes)
+      if (effectiveChunkSize > 20) {
+        effectiveChunkSize = effectiveChunkSize > 32 ? 32 : 20;
+        btSafeChunkSize = effectiveChunkSize;
+        console.warn(`BLE write error; reducing chunk size to ${effectiveChunkSize} bytes:`, err?.message || err);
+        await sleepWithSignal(120, signal);
+        retriesAtOffset++;
         continue;
       }
+
+      // Some cheap BLE printers advertise writeWithResponse but stop sending ATT ACKs mid-receipt
+      if (!useWithoutResponse && canWriteWithoutResponse && (isTimeoutErr || retriesAtOffset >= 1)) {
+        useWithoutResponse = true;
+        btPreferWithoutResponse = true;
+        effectiveChunkSize = 20;
+        btSafeChunkSize = 20;
+        console.warn('BLE writeWithResponse stalled; switching to 20-byte writeWithoutResponse');
+        await sleepWithSignal(180, signal);
+        retriesAtOffset++;
+        continue;
+      }
+
+      if (retriesAtOffset < 2) {
+        retriesAtOffset++;
+        await sleepWithSignal(220 * retriesAtOffset, signal);
+        continue;
+      }
+
       console.error('BLE chunk write failed:', err);
-      throw err;
+      throw new Error(`Bluetooth print stalled at ${Math.round((offset / bytes.length) * 100)}%: ${err?.message || 'GATT write failed'}`);
     }
   }
   return true;
@@ -9509,6 +9876,7 @@ async function connectPrinter() {
 }
 
 async function disconnectPrinter() {
+  cancelActivePrintJob();
   await disconnectWifiPrinter();
   disconnectBluetoothPrinter();
   activePrinterMode = null;
@@ -9521,14 +9889,94 @@ async function handleDisconnectPrinter() {
   await showAlertModal('Disconnected', 'Printer has been disconnected.');
 }
 
-async function sendChunkedData(data, chunkSize = 500) {
+async function sendChunkedData(data, chunkSize = 64, options = {}) {
   if (activePrinterMode === 'wifi' && wifiPrinterConnected) {
-    return sendWifiData(data);
+    return sendWifiData(data, options);
   }
   if (activePrinterMode === 'bluetooth' && btPrinterConnected && printerCharacteristic) {
-    return sendBluetoothChunkedData(data, chunkSize);
+    return sendBluetoothChunkedData(data, chunkSize, options);
   }
   throw new Error('No printer connected');
+}
+
+async function sendPrinterSegments(segments, options = {}) {
+  const signal = options.signal || null;
+  const onProgress = options.onProgress || null;
+  const validSegments = (segments || []).filter(seg => seg && seg.bytes && seg.bytes.length > 0);
+  const totalBytes = validSegments.reduce((sum, seg) => sum + seg.bytes.length, 0);
+  let sentBytes = 0;
+
+  if (onProgress) {
+    onProgress({
+      percent: 0,
+      sentBytes: 0,
+      totalBytes,
+      phase: validSegments[0]?.label || 'Sending to printer...',
+      copyIndex: validSegments[0]?.copyIndex || 0,
+      copies: validSegments[0]?.copies || 1
+    });
+  }
+
+  for (let i = 0; i < validSegments.length; i++) {
+    if (signal?.aborted) throw createAbortError('Print cancelled');
+    const seg = validSegments[i];
+    const segBytes = seg.bytes instanceof Uint8Array ? seg.bytes : new Uint8Array(seg.bytes);
+
+    if (onProgress) {
+      onProgress({
+        percent: totalBytes > 0 ? Math.min(99, Math.round((sentBytes / totalBytes) * 100)) : 0,
+        sentBytes,
+        totalBytes,
+        phase: seg.label || 'Sending to printer...',
+        copyIndex: seg.copyIndex || 0,
+        copies: seg.copies || 1
+      });
+    }
+
+    await sendChunkedData(segBytes, seg.chunkSize || 64, {
+      signal,
+      isBinary: !!seg.isBinary,
+      onBytesSent: (n) => {
+        sentBytes = Math.min(totalBytes, sentBytes + n);
+        if (onProgress) {
+          onProgress({
+            percent: totalBytes > 0 ? Math.min(99, Math.round((sentBytes / totalBytes) * 100)) : 0,
+            sentBytes,
+            totalBytes,
+            phase: seg.label || 'Sending to printer...',
+            copyIndex: seg.copyIndex || 0,
+            copies: seg.copies || 1
+          });
+        }
+      }
+    });
+
+    if (seg.delayAfterMs > 0) {
+      if (seg.pauseLabel && onProgress) {
+        onProgress({
+          percent: totalBytes > 0 ? Math.min(99, Math.round((sentBytes / totalBytes) * 100)) : 0,
+          sentBytes,
+          totalBytes,
+          phase: seg.pauseLabel,
+          copyIndex: seg.copyIndex || 0,
+          copies: seg.copies || 1
+        });
+      }
+      await sleepWithSignal(seg.delayAfterMs, signal);
+    }
+  }
+
+  if (onProgress) {
+    onProgress({
+      percent: 100,
+      sentBytes: totalBytes,
+      totalBytes,
+      phase: 'Done!',
+      copyIndex: options.copies || 1,
+      copies: options.copies || 1
+    });
+  }
+  return true;
 }
 
 async function openCashDrawer() {
@@ -9538,7 +9986,7 @@ async function openCashDrawer() {
   }
   try {
     const drawerCommand = new Uint8Array([0x1B, 0x70, 0x00, 0x19, 0xFA]);
-    await sendChunkedData(drawerCommand, 64);
+    await withPrintJob('Cash drawer', {}, (signal) => sendChunkedData(drawerCommand, 64, { signal }));
     return true;
   } catch (err) {
     console.error(err);
@@ -9559,7 +10007,7 @@ const RECEIPT_LOGO_KEYS = {
   showText: 'receiptLogoShowText'
 };
 
-let _receiptLogoCache = { key: '', commands: null, width: 0, height: 0, rawBytes: 0 };
+let _receiptLogoCache = { key: '', commands: null, segments: null, width: 0, height: 0, rawBytes: 0 };
 
 function getReceiptLogoSettings() {
   const paperSize = document.getElementById('paperSizeSelectModal')?.value || localStorage.getItem('printerPaperSize') || '58';
@@ -9604,6 +10052,7 @@ async function generateEscPosLogoFromSettings(overrideSettings = null, previewCa
   if (!previewCanvas && _receiptLogoCache.key === cacheKey && _receiptLogoCache.commands) {
     return {
       commands: _receiptLogoCache.commands,
+      segments: _receiptLogoCache.segments || null,
       width: _receiptLogoCache.width,
       height: _receiptLogoCache.height,
       rawBytes: _receiptLogoCache.rawBytes
@@ -9720,18 +10169,20 @@ async function generateEscPosLogoFromSettings(overrideSettings = null, previewCa
     pCtx.putImageData(outData, 0, 0);
   }
 
-  // Pack monochrome bitmap in smooth 24-row GS v 0 bands (fewer command headers & motor pauses).
+  // Pack monochrome bitmap in compact GS v 0 bands (12 rows normal / 16 rows fast) so cheap
+  // WiFi/ESP32 and BLE thermal printers never overflow RX buffers or stall mid-logo.
   // Mode 0x00 = normal 1x; Mode 0x03 = quadruple (2xW x 2xH hardware scale for 4x faster transfer).
   const gsMode = settings.fastMode ? 0x03 : 0x00;
   const commands = [0x1B, 0x61, 0x01]; // Center align
-  const bandHeight = settings.fastMode ? 32 : 24;
+  const segments = [{ bytes: new Uint8Array([0x1B, 0x61, 0x01]), label: 'Preparing logo...', delayAfterMs: 30, isBinary: true }];
+  const bandHeight = settings.fastMode ? 16 : 12;
   for (let bandY = 0; bandY < trimmedH; bandY += bandHeight) {
     const h = Math.min(bandHeight, trimmedH - bandY);
-    commands.push(
+    const bandBytes = [
       0x1D, 0x76, 0x30, gsMode,
       widthBytes & 0xFF, (widthBytes >> 8) & 0xFF,
       h & 0xFF, (h >> 8) & 0xFF
-    );
+    ];
     for (let dy = 0; dy < h; dy++) {
       const rowStart = (startY + bandY + dy) * targetW + startX;
       for (let byteIdx = 0; byteIdx < widthBytes; byteIdx++) {
@@ -9742,16 +10193,24 @@ async function generateEscPosLogoFromSettings(overrideSettings = null, previewCa
             b |= (1 << (7 - bit));
           }
         }
-        commands.push(b);
+        bandBytes.push(b);
       }
     }
+    commands.push(...bandBytes);
+    segments.push({
+      bytes: new Uint8Array(bandBytes),
+      label: 'Sending logo...',
+      delayAfterMs: 90,
+      isBinary: true
+    });
   }
   commands.push(0x0A); // Single feed after logo
+  segments.push({ bytes: new Uint8Array([0x0A]), label: 'Sending header...', delayAfterMs: 40 });
 
   const displayW = settings.fastMode ? trimmedW * 2 : trimmedW;
   const displayH = settings.fastMode ? trimmedH * 2 : trimmedH;
-  _receiptLogoCache = { key: cacheKey, commands, width: displayW, height: displayH, rawBytes: commands.length };
-  return { commands, width: displayW, height: displayH, rawBytes: commands.length };
+  _receiptLogoCache = { key: cacheKey, commands, segments, width: displayW, height: displayH, rawBytes: commands.length };
+  return { commands, segments, width: displayW, height: displayH, rawBytes: commands.length };
 }
 
 async function refreshReceiptLogoUI() {
@@ -9897,17 +10356,25 @@ async function printTestSlip() {
       ''
     ].join('\n');
 
-    const commands = [0x1B, 0x40, 0x1B, 0x61, 0x01];
+    const segments = [
+      { bytes: new Uint8Array([0x1B, 0x40, 0x1B, 0x61, 0x01]), label: 'Initializing printer...', delayAfterMs: 80 }
+    ];
     const logoSettings = getReceiptLogoSettings();
     if (logoSettings.dataUrl && logoSettings.enabled) {
       const logoResult = await generateEscPosLogoFromSettings(logoSettings);
-      if (logoResult?.commands?.length) {
-        commands.push(...logoResult.commands);
+      if (logoResult?.segments?.length) {
+        segments.push(...logoResult.segments);
+      } else if (logoResult?.commands?.length) {
+        segments.push({ bytes: new Uint8Array(logoResult.commands), label: 'Sending logo...', delayAfterMs: 90, isBinary: true });
       }
     }
-    for (let i = 0; i < text.length; i++) commands.push(text.charCodeAt(i));
-    commands.push(0x0A, 0x0A, 0x1B, 0x64, 0x03, 0x1D, 0x56, 0x41, 0x00);
-    await sendChunkedData(new Uint8Array(commands), 500);
+    const textBytes = [];
+    appendAsciiBytes(textBytes, text);
+    textBytes.push(0x0A, 0x0A);
+    segments.push({ bytes: new Uint8Array(textBytes), label: 'Printing test slip...', delayAfterMs: 100 });
+    segments.push({ bytes: new Uint8Array([0x1B, 0x64, 0x03, 0x1D, 0x56, 0x41, 0x00]), label: 'Feeding & cutting...', delayAfterMs: 120 });
+
+    await withPrintJob('Test slip', {}, (signal) => sendPrinterSegments(segments, { signal }));
     await showAlertModal('Test Printed', `Test slip sent via ${modeLabel}.`);
     return true;
   } catch (err) {
@@ -9917,53 +10384,72 @@ async function printTestSlip() {
   }
 }
 
-async function printReceipt(transaction, copies = 1) {
+async function printReceipt(transaction, copies = 1, options = {}) {
   if (!isPrinterReady()) {
     await showAlertModal('Printer required', 'Connect a WiFi or Bluetooth printer first.');
     return false;
   }
+  const safeCopies = Math.max(1, parseInt(copies, 10) || 1);
   try {
-    const paperSize = document.getElementById('paperSizeSelectModal').value;
+    const paperSize = document.getElementById('paperSizeSelectModal')?.value || localStorage.getItem('printerPaperSize') || '58';
     localStorage.setItem('printerPaperSize', paperSize);
-    const encoder = new TextEncoder();
-    const employeeName = transaction.employee_name || getEmployeeName(transaction.employee_id) || 'N/A';
-    const storeLocation = transaction.store ? transaction.store.charAt(0).toUpperCase() + transaction.store.slice(1) : 'Queens';
+    const employeeName = sanitizeEscPosText(transaction.employee_name || getEmployeeName(transaction.employee_id) || 'N/A');
+    const storeRaw = transaction.store ? transaction.store.charAt(0).toUpperCase() + transaction.store.slice(1) : 'Queens';
+    const storeLocation = sanitizeEscPosText(storeRaw);
+    const salesPerson = sanitizeEscPosText(transaction.sales_person_name || 'N/A');
+    const paymentMethod = sanitizeEscPosText(transaction.payment_method || '');
+    const txnIdSafe = sanitizeEscPosText(String(transaction.transaction_id || '')).trim();
     const maxChars = paperSize === '58' ? 32 : 48;
+    const separator = '-'.repeat(maxChars);
 
-    function formatProductLine(name, price, qty, total, isNegative = false) {
-      const nameLine = name;
+    function appendProductLines(outBytes, name, price, qty, total, isNegative = false, isRefund = false) {
+      const safeName = sanitizeEscPosText(name || 'Item');
+      const displayName = isRefund ? `[REFUND] ${safeName}` : safeName;
+      appendAsciiBytes(outBytes, displayName + '\n');
+
       const sign = isNegative ? '-' : '';
-      const qtyStr = `${qty} x RM ${price.toFixed(2)}`;
-      const totalStr = `${sign} RM ${Math.abs(total).toFixed(2)}`;
-      let spaceNeeded = maxChars - totalStr.length;
+      const qtyStr = `${qty} x RM ${Number(price || 0).toFixed(2)}`;
+      const totalStr = `${sign} RM ${Math.abs(Number(total || 0)).toFixed(2)}`;
+      const spaceNeeded = Math.max(0, maxChars - totalStr.length);
       let qtyLine = qtyStr;
       if (qtyLine.length > spaceNeeded) {
-        qtyLine = qtyLine.substring(0, spaceNeeded - 3) + '...';
+        qtyLine = spaceNeeded > 3 ? qtyLine.substring(0, spaceNeeded - 3) + '...' : qtyLine.substring(0, spaceNeeded);
       } else {
         qtyLine = qtyLine.padEnd(spaceNeeded);
       }
-      qtyLine += `\x1B\x45\x01${totalStr}\x1B\x45\x00`;
-      return [nameLine, qtyLine];
+      appendAsciiBytes(outBytes, qtyLine);
+      outBytes.push(0x1B, 0x45, 0x01);
+      appendAsciiBytes(outBytes, totalStr);
+      outBytes.push(0x1B, 0x45, 0x00, 0x0A);
     }
 
-    const separator = '-'.repeat(maxChars);
-
-    function buildReceiptContent(copyLabel) {
-      const lines = [];
-      lines.push(`STORE LOCATION : ${storeLocation}`);
-      lines.push(`CASHIER ID : ${employeeName}`);
-      lines.push(`SALES PERSON : ${transaction.sales_person_name || 'N/A'}`);
-      lines.push(separator);
-
-      if (transaction.total < 0) {
-        lines.push(`\x1B\x45\x01********** REFUND **********\x1B\x45\x00`);
-        lines.push(separator);
+    function buildReceiptBodyBytes(copyLabel) {
+      const out = [];
+      if (copyLabel) {
+        out.push(0x1B, 0x45, 0x01);
+        appendAsciiBytes(out, copyLabel);
+        out.push(0x1B, 0x45, 0x00, 0x0A);
       }
 
-      for (const item of transaction.items) {
-        let paidQty = item.quantity - (item.free_quantity || 0);
+      const headerLines = [
+        `STORE LOCATION : ${storeLocation}`,
+        `CASHIER ID : ${employeeName}`,
+        `SALES PERSON : ${salesPerson}`,
+        separator
+      ];
+      appendAsciiBytes(out, headerLines.join('\n') + '\n');
+
+      if (Number(transaction.total) < 0) {
+        out.push(0x1B, 0x45, 0x01);
+        appendAsciiBytes(out, '********** REFUND **********');
+        out.push(0x1B, 0x45, 0x00, 0x0A);
+        appendAsciiBytes(out, separator + '\n');
+      }
+
+      const isRefund = Number(transaction.total) < 0;
+      for (const item of (transaction.items || [])) {
+        let paidQty = (item.quantity || 0) - (item.free_quantity || 0);
         let freeQty = item.free_quantity || 0;
-        const isRefund = transaction.total < 0;
 
         if (isRefund) {
           paidQty = Math.abs(paidQty);
@@ -9971,38 +10457,40 @@ async function printReceipt(transaction, copies = 1) {
         }
 
         if (paidQty > 0) {
-          const itemTotal = paidQty * item.price;
-          const [nameLine, qtyLine] = formatProductLine(item.name, item.price, paidQty, itemTotal, isRefund);
-          if (isRefund) {
-            lines.push(`[REFUND] ${nameLine}`);
-          } else {
-            lines.push(nameLine);
-          }
-          lines.push(qtyLine);
+          const itemTotal = paidQty * Number(item.price || 0);
+          appendProductLines(out, item.name, item.price, paidQty, itemTotal, isRefund, isRefund);
         }
 
         if (freeQty > 0 && !isRefund) {
-          const itemTotal = 0;
-          const [nameLine, qtyLine] = formatProductLine(item.name, 0, freeQty, itemTotal, false);
-          lines.push(nameLine);
-          lines.push(qtyLine);
+          appendProductLines(out, item.name, 0, freeQty, 0, false, false);
         }
       }
 
-      lines.push(separator);
+      appendAsciiBytes(out, separator + '\n');
 
-      if (transaction.discount > 0) lines.push(`Lucky Draw Discount : -RM ${transaction.discount.toFixed(2)}`);
-      if (transaction.buy2_free1_discount > 0) lines.push(`Car Aromatic Promo : -RM ${transaction.buy2_free1_discount.toFixed(2)}`);
-      if (transaction.buy3_free1_discount > 0) lines.push(`15ml Perfume EDP Promo : -RM ${transaction.buy3_free1_discount.toFixed(2)}`);
-      if (transaction.custom_discount > 0) lines.push(`Custom Discount     : -RM ${transaction.custom_discount.toFixed(2)}`);
-      if (transaction.staff_discount > 0) lines.push(`Staff 10% Discount  : -RM ${transaction.staff_discount.toFixed(2)}`);
+      const discountLines = [];
+      if (transaction.discount > 0) discountLines.push(`Lucky Draw Discount : -RM ${transaction.discount.toFixed(2)}`);
+      if (transaction.buy2_free1_discount > 0) discountLines.push(`Car Aromatic Promo : -RM ${transaction.buy2_free1_discount.toFixed(2)}`);
+      if (transaction.buy3_free1_discount > 0) discountLines.push(`15ml Perfume EDP Promo : -RM ${transaction.buy3_free1_discount.toFixed(2)}`);
+      if (transaction.custom_discount > 0) discountLines.push(`Custom Discount     : -RM ${transaction.custom_discount.toFixed(2)}`);
+      if (transaction.staff_discount > 0) discountLines.push(`Staff 10% Discount  : -RM ${transaction.staff_discount.toFixed(2)}`);
+      if (discountLines.length) {
+        appendAsciiBytes(out, discountLines.join('\n') + '\n');
+      }
 
-      const paymentLines = [];
-      paymentLines.push(`PAYMENT METHOD : ${transaction.payment_method}`);
+      const totalAmount = Number(transaction.total || 0);
+      const totalLine = `TOTAL : RM ${totalAmount.toFixed(2)}`;
+      out.push(0x1B, 0x45, 0x01, 0x1D, 0x21, 0x11);
+      appendAsciiBytes(out, totalLine);
+      out.push(0x1D, 0x21, 0x00, 0x1B, 0x45, 0x00, 0x0A);
+
+      const paymentLines = [`PAYMENT METHOD : ${paymentMethod}`];
       if (transaction.cash_received && transaction.payment_method === 'Cash') {
-        const change = transaction.cash_received - transaction.total;
+        const change = Number(transaction.cash_received) - totalAmount;
         paymentLines.push(`CHANGE : RM ${change.toFixed(2)}`);
       }
+      appendAsciiBytes(out, paymentLines.join('\n') + '\n');
+      appendAsciiBytes(out, separator + '\n');
 
       const footerLines = [
         'THANK YOU FOR YOUR PURCHASE',
@@ -10010,94 +10498,140 @@ async function printReceipt(transaction, copies = 1) {
         '+60134665841 ( MARCUS )',
         'GOODS SOLD ARE NOT REFUNDABLE'
       ];
-      const centeredFooter = `\x1B\x61\x01${footerLines.join('\n')}\x1B\x61\x00`;
+      out.push(0x1B, 0x61, 0x01);
+      appendAsciiBytes(out, footerLines.join('\n'));
+      out.push(0x1B, 0x61, 0x00, 0x0A);
 
       const date = new Date(transaction.timestamp);
       const formattedDate = `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-      const txnLine = `TXN   : ${transaction.transaction_id}`;
-      const dateLine = `DATE  : ${formattedDate}`;
+      appendAsciiBytes(out, `TXN   : ${txnIdSafe}\nDATE  : ${formattedDate}\n\n`);
 
-      let text = '';
-      text += `\x1B\x45\x01${copyLabel}\x1B\x45\x00\n`;
-      text += lines.join('\n') + '\n';
-
-      const totalAmount = transaction.total;
-      const totalLine = `TOTAL : RM ${totalAmount.toFixed(2)}`;
-      text += `\x1B\x45\x01\x1D\x21\x11${totalLine}\x1D\x21\x00\x1B\x45\x00\n`;
-
-      text += paymentLines.join('\n') + '\n';
-      text += separator + '\n';
-      text += centeredFooter + '\n';
-      text += txnLine + '\n' + dateLine + '\n\n';
-
-      return text;
+      return new Uint8Array(out);
     }
 
     const logoSettings = getReceiptLogoSettings();
-    let logoCommands = null;
+    let logoResult = null;
     if (logoSettings.dataUrl && logoSettings.enabled) {
       try {
-        const logoResult = await generateEscPosLogoFromSettings(logoSettings);
-        if (logoResult?.commands?.length) {
-          logoCommands = logoResult.commands;
-        }
+        logoResult = await generateEscPosLogoFromSettings(logoSettings);
       } catch (logoErr) {
         console.warn('Skipping receipt logo due to error:', logoErr);
       }
     }
 
-    let allCommands = [];
+    const segments = [];
+    for (let i = 0; i < safeCopies; i++) {
+      const copyPrefix = safeCopies > 1 ? `Copy ${i + 1}/${safeCopies} · ` : '';
+      const copyLabel = (safeCopies === 2 && i === 0)
+        ? 'CUSTOMER COPY'
+        : (safeCopies === 2 && i === 1)
+          ? 'MERCHANT COPY'
+          : '';
 
-    for (let i = 0; i < copies; i++) {
-      const copyLabel = (copies === 2 && i === 0) ? "CUSTOMER COPY" : (copies === 2 && i === 1) ? "MERCHANT COPY" : "";
-      const receiptText = buildReceiptContent(copyLabel);
-      let commands = [];
-      commands.push(0x1B, 0x40);
-      commands.push(0x1B, 0x61, 0x01);
-      if (logoCommands) {
-        for (let b = 0; b < logoCommands.length; b++) commands.push(logoCommands[b]);
+      segments.push({
+        bytes: new Uint8Array([0x1B, 0x40, 0x1B, 0x61, 0x01]),
+        label: `${copyPrefix}Starting printer...`,
+        delayAfterMs: 80,
+        copyIndex: i + 1,
+        copies: safeCopies
+      });
+
+      if (logoResult?.segments?.length) {
+        for (const logoSeg of logoResult.segments) {
+          segments.push({
+            ...logoSeg,
+            label: `${copyPrefix}${logoSeg.label || 'Sending logo...'}`,
+            copyIndex: i + 1,
+            copies: safeCopies
+          });
+        }
+      } else if (logoResult?.commands?.length) {
+        segments.push({
+          bytes: new Uint8Array(logoResult.commands),
+          label: `${copyPrefix}Sending logo...`,
+          delayAfterMs: 90,
+          isBinary: true,
+          copyIndex: i + 1,
+          copies: safeCopies
+        });
       }
-      if (!logoCommands || logoSettings.showText) {
-        commands.push(0x1B, 0x45, 0x01);
-        commands.push(0x1D, 0x21, 0x11);
-        const titleText = "UL PERFUMERIE";
-        for (let c of titleText) commands.push(c.charCodeAt(0));
-        commands.push(0x0A);
-        commands.push(0x1B, 0x45, 0x00);
-        commands.push(0x1D, 0x21, 0x00);
+
+      const headerBytes = [];
+      if (!logoResult?.commands?.length || logoSettings.showText) {
+        headerBytes.push(0x1B, 0x45, 0x01, 0x1D, 0x21, 0x11);
+        appendAsciiBytes(headerBytes, 'UL PERFUMERIE');
+        headerBytes.push(0x0A, 0x1B, 0x45, 0x00, 0x1D, 0x21, 0x00);
       }
-      const regText = "PG0492353-A";
-      for (let c of regText) commands.push(c.charCodeAt(0));
-      commands.push(0x0A);
-      commands.push(0x1B, 0x61, 0x00);
-      commands.push(0x0A);
+      appendAsciiBytes(headerBytes, 'PG0492353-A');
+      headerBytes.push(0x0A, 0x1B, 0x61, 0x00, 0x0A);
+      segments.push({
+        bytes: new Uint8Array(headerBytes),
+        label: `${copyPrefix}Printing header...`,
+        delayAfterMs: 50,
+        copyIndex: i + 1,
+        copies: safeCopies
+      });
 
-      for (let c of receiptText) commands.push(c.charCodeAt(0));
+      segments.push({
+        bytes: buildReceiptBodyBytes(copyLabel),
+        label: `${copyPrefix}Printing receipt items...`,
+        delayAfterMs: 70,
+        copyIndex: i + 1,
+        copies: safeCopies
+      });
 
-      const barcodeData = encoder.encode(transaction.transaction_id);
-      const barcodeLen = barcodeData.length;
-      commands.push(0x1D, 0x68, 0x40);
-      commands.push(0x1D, 0x77, 0x02);
-      commands.push(0x1B, 0x61, 0x01);
-      commands.push(0x1D, 0x6B, 0x49, barcodeLen);
-      for (let j = 0; j < barcodeLen; j++) commands.push(barcodeData[j]);
-      commands.push(0x0A, 0x0A);
-      commands.push(0x1B, 0x61, 0x00);
-
-      commands.push(0x1D, 0x56, 0x41, 0x00);
+      if (txnIdSafe.length > 0 && txnIdSafe.length <= 255) {
+        const barcodeBytes = [
+          0x1D, 0x68, 0x40,
+          0x1D, 0x77, 0x02,
+          0x1B, 0x61, 0x01,
+          0x1D, 0x6B, 0x49, txnIdSafe.length
+        ];
+        appendAsciiBytes(barcodeBytes, txnIdSafe);
+        barcodeBytes.push(0x0A, 0x0A, 0x1B, 0x61, 0x00);
+        segments.push({
+          bytes: new Uint8Array(barcodeBytes),
+          label: `${copyPrefix}Printing barcode...`,
+          delayAfterMs: 120,
+          isBinary: true,
+          copyIndex: i + 1,
+          copies: safeCopies
+        });
+      }
 
       if (i === 0 && transaction.payment_method === 'Cash') {
-        const drawerCommand = [0x1B, 0x70, 0x00, 0x19, 0xFA];
-        commands = commands.slice(0, -4).concat(drawerCommand, commands.slice(-4));
+        segments.push({
+          bytes: new Uint8Array([0x1B, 0x70, 0x00, 0x19, 0xFA]),
+          label: `${copyPrefix}Opening cash drawer...`,
+          delayAfterMs: 120,
+          copyIndex: i + 1,
+          copies: safeCopies
+        });
       }
 
-      allCommands = allCommands.concat(commands);
+      const hasNextCopy = i + 1 < safeCopies;
+      segments.push({
+        bytes: new Uint8Array([0x1B, 0x64, 0x03, 0x1D, 0x56, 0x41, 0x00]),
+        label: `${copyPrefix}Feeding & cutting...`,
+        pauseLabel: hasNextCopy ? `Copy ${i + 1} done · Preparing copy ${i + 2}...` : 'Finishing print...',
+        delayAfterMs: hasNextCopy ? 1100 : 120,
+        copyIndex: i + 1,
+        copies: safeCopies
+      });
     }
 
-    await sendChunkedData(new Uint8Array(allCommands), 500);
+    await withPrintJob('Receipt', options, (signal) =>
+      sendPrinterSegments(segments, {
+        signal,
+        copies: safeCopies,
+        onProgress: options?.onProgress
+      })
+    );
     return true;
   } catch (err) {
-    console.error(err);
+    if (!isAbortLikeError(err)) {
+      console.error('Receipt print error:', err);
+    }
     return false;
   }
 }
@@ -10108,7 +10642,6 @@ async function printPrizeVoucher(prizeLabel, receiptNumber, spinDate = new Date(
     return false;
   }
   try {
-    const encoder = new TextEncoder();
     function formatDate(date) {
       const d = date.getDate().toString().padStart(2, '0');
       const m = (date.getMonth() + 1).toString().padStart(2, '0');
@@ -10119,7 +10652,9 @@ async function printPrizeVoucher(prizeLabel, receiptNumber, spinDate = new Date(
     const validTill = new Date(validFrom);
     validTill.setDate(validTill.getDate() + 30);
 
-    const startsWithFree = prizeLabel.trim().toLowerCase().startsWith('free');
+    const safePrize = sanitizeEscPosText(prizeLabel || '');
+    const safeReceipt = sanitizeEscPosText(String(receiptNumber || '')).trim();
+    const startsWithFree = safePrize.trim().toLowerCase().startsWith('free');
 
     const lines = [
       '',
@@ -10127,7 +10662,7 @@ async function printPrizeVoucher(prizeLabel, receiptNumber, spinDate = new Date(
       'CONGRATULATIONS',
       'YOU ARE ENTITLED',
       '',
-      prizeLabel,
+      safePrize,
     ];
 
     if (startsWithFree) {
@@ -10140,35 +10675,30 @@ async function printPrizeVoucher(prizeLabel, receiptNumber, spinDate = new Date(
       '',
       `VALID FROM ${formatDate(validFrom)}`,
       `TILL ${formatDate(validTill)}`,
-      `Receipt No: ${receiptNumber}`,
+      `Receipt No: ${safeReceipt}`,
       '',
       'VOUCHER CANNOT BE STACKED',
       ''
     );
 
-    const text = lines.join('\n');
-    const commands = [];
-    commands.push(0x1B, 0x40);
-    commands.push(0x1B, 0x52, 0x00);
-    commands.push(0x1B, 0x21, 0x00);
-    commands.push(0x1B, 0x61, 0x01);
-    for (let i = 0; i < text.length; i++) {
-      commands.push(text.charCodeAt(i));
+    const bodyBytes = [0x1B, 0x40, 0x1B, 0x52, 0x00, 0x1B, 0x21, 0x00, 0x1B, 0x61, 0x01];
+    appendAsciiBytes(bodyBytes, lines.join('\n'));
+    bodyBytes.push(0x0A);
+
+    const segments = [
+      { bytes: new Uint8Array(bodyBytes), label: 'Printing prize voucher...', delayAfterMs: 70 }
+    ];
+
+    if (safeReceipt.length > 0 && safeReceipt.length <= 255) {
+      const barcodeBytes = [0x1D, 0x68, 0x40, 0x1D, 0x77, 0x02, 0x1B, 0x61, 0x01, 0x1D, 0x6B, 0x49, safeReceipt.length];
+      appendAsciiBytes(barcodeBytes, safeReceipt);
+      barcodeBytes.push(0x0A, 0x0A);
+      segments.push({ bytes: new Uint8Array(barcodeBytes), label: 'Printing barcode...', delayAfterMs: 120, isBinary: true });
     }
-    commands.push(0x0A);
 
-    const barcodeData = encoder.encode(receiptNumber);
-    const len = barcodeData.length;
-    commands.push(0x1D, 0x68, 0x40);
-    commands.push(0x1D, 0x77, 0x02);
-    commands.push(0x1B, 0x61, 0x01);
-    commands.push(0x1D, 0x6B, 0x49, len);
-    for (let i = 0; i < len; i++) commands.push(barcodeData[i]);
-    commands.push(0x0A, 0x0A);
-    commands.push(0x1B, 0x64, 0x03);
-    commands.push(0x1D, 0x56, 0x41, 0x00);
+    segments.push({ bytes: new Uint8Array([0x1B, 0x64, 0x03, 0x1D, 0x56, 0x41, 0x00]), label: 'Feeding & cutting...', delayAfterMs: 120 });
 
-    await sendChunkedData(new Uint8Array(commands), 500);
+    await withPrintJob('Prize voucher', {}, (signal) => sendPrinterSegments(segments, { signal }));
     return true;
   } catch (err) {
     console.error('Print voucher error:', err);
@@ -10178,7 +10708,7 @@ async function printPrizeVoucher(prizeLabel, receiptNumber, spinDate = new Date(
 
 async function printReceiptWithAnimation(transaction, copies = 1) {
   return new Promise(async (resolve) => {
-    if (!isPrinterConnected || !window.printerAPI?.isConnected) {
+    if (!isPrinterReady() || !window.printerAPI?.isConnected) {
       resolve(false);
       return;
     }
@@ -10186,15 +10716,15 @@ async function printReceiptWithAnimation(transaction, copies = 1) {
     const printContainer = document.createElement('div');
     printContainer.className = 'receipt-print-container';
     printContainer.id = 'printAnimationContainer';
-    
-    const itemLines = (transaction.items || []).slice(0, 4).map(item => 
+
+    const itemLines = (transaction.items || []).slice(0, 4).map(item =>
       `<span class="line">${escapeHtml(item.name || 'Item')} x${item.quantity || 1}   RM ${((item.price || 0) * (item.quantity || 1)).toFixed(2)}</span>`
     ).join('');
-    
-    const moreItems = (transaction.items || []).length > 4 
-      ? `<span class="line">... and ${(transaction.items || []).length - 4} more items</span>` 
+
+    const moreItems = (transaction.items || []).length > 4
+      ? `<span class="line">... and ${(transaction.items || []).length - 4} more items</span>`
       : '';
-    
+
     const animLogoSettings = getReceiptLogoSettings();
     const animLogoHtml = (animLogoSettings.dataUrl && animLogoSettings.enabled)
       ? `<div style="text-align:center;margin-bottom:4px;"><img src="${animLogoSettings.dataUrl}" alt="Logo" style="max-width:75%;max-height:36px;filter:grayscale(100%) contrast(180%);"></div>`
@@ -10202,7 +10732,7 @@ async function printReceiptWithAnimation(transaction, copies = 1) {
     printContainer.innerHTML = `
       <div class="printer-icon" id="printAnimIcon">🖨️</div>
       <div class="printing-status" id="printAnimStatus">🖨️ Printing Receipt...</div>
-      <div class="printing-subtitle" id="printAnimSubtitle">Please wait, paper is feeding out</div>
+      <div class="printing-subtitle" id="printAnimSubtitle">Sending safely to ${activePrinterMode === 'wifi' ? 'WiFi' : 'Bluetooth'} printer</div>
       <div class="paper-animation">
         <div class="paper-strip" id="printAnimPaper">
           ${animLogoHtml}
@@ -10221,7 +10751,7 @@ async function printReceiptWithAnimation(transaction, copies = 1) {
         </div>
         <div class="progress-label">
           <span id="printAnimProgressText">0%</span>
-          <span id="printAnimProgressStatus">⏳ Feeding paper...</span>
+          <span id="printAnimProgressStatus">Preparing...</span>
         </div>
       </div>
       <button class="cancel-print-btn" id="printAnimCancel">✕ Cancel</button>
@@ -10229,85 +10759,81 @@ async function printReceiptWithAnimation(transaction, copies = 1) {
     document.body.appendChild(printContainer);
     printContainer.style.display = 'flex';
 
+    const jobController = new AbortController();
     let cancelled = false;
-    let progress = 0;
+    let settled = false;
 
-    document.getElementById('printAnimCancel')?.addEventListener('click', () => {
-      cancelled = true;
+    const progressEl = printContainer.querySelector('#printAnimProgress');
+    const progressTextEl = printContainer.querySelector('#printAnimProgressText');
+    const progressStatusEl = printContainer.querySelector('#printAnimProgressStatus');
+    const statusEl = printContainer.querySelector('#printAnimStatus');
+    const subtitleEl = printContainer.querySelector('#printAnimSubtitle');
+    const paperStrip = printContainer.querySelector('#printAnimPaper');
+
+    const closeModal = (resultVal) => {
+      if (settled) return;
+      settled = true;
       printContainer.style.display = 'none';
       printContainer.remove();
-      resolve(false);
+      resolve(resultVal);
+    };
+
+    printContainer.querySelector('#printAnimCancel')?.addEventListener('click', () => {
+      cancelled = true;
+      lastPrinterError = 'Print cancelled';
+      jobController.abort(createAbortError('Print cancelled'));
+      cancelActivePrintJob();
+      closeModal(false);
     });
 
-    const paperStrip = document.getElementById('printAnimPaper');
     if (paperStrip) {
       paperStrip.classList.add('animating');
     }
 
     try {
-      const progressInterval = setInterval(() => {
-        if (cancelled) {
-          clearInterval(progressInterval);
-          return;
+      const result = await window.printerAPI.printReceipt(transaction, copies, {
+        signal: jobController.signal,
+        onProgress: ({ percent, phase }) => {
+          if (cancelled || settled) return;
+          if (progressEl) progressEl.style.width = `${percent}%`;
+          if (progressTextEl) progressTextEl.textContent = `${percent}%`;
+          if (progressStatusEl && phase) progressStatusEl.textContent = phase;
         }
-        progress += Math.random() * 12 + 3;
-        if (progress > 100) progress = 100;
-        document.getElementById('printAnimProgress').style.width = progress + '%';
-        document.getElementById('printAnimProgressText').textContent = Math.round(progress) + '%';
+      });
 
-        const statusEl = document.getElementById('printAnimProgressStatus');
-        if (statusEl) {
-          if (progress < 30) statusEl.textContent = '⏳ Feeding paper...';
-          else if (progress < 60) statusEl.textContent = '📝 Printing content...';
-          else if (progress < 85) statusEl.textContent = '📄 Almost done...';
-          else statusEl.textContent = '✂️ Cutting...';
-        }
+      if (cancelled || settled) return;
 
-        if (progress >= 100) {
-          clearInterval(progressInterval);
-        }
-      }, 150);
-
-      const result = await window.printerAPI.printReceipt(transaction, copies);
-
-      clearInterval(progressInterval);
-
-      if (!cancelled) {
-        document.getElementById('printAnimProgress').style.width = '100%';
-        document.getElementById('printAnimProgressText').textContent = '100%';
-        document.getElementById('printAnimProgressStatus').textContent = '✅ Done!';
-
-        const statusEl = document.getElementById('printAnimStatus');
-        if (statusEl) {
-          statusEl.textContent = '✅ Receipt Printed!';
-          statusEl.style.color = '#059669';
-        }
-        document.getElementById('printAnimSubtitle').textContent = 'Paper has been fully fed out';
-
-        if (paperStrip) {
-          paperStrip.style.height = '75px';
-          paperStrip.style.opacity = '1';
-        }
-
-        await new Promise(resolve => setTimeout(resolve, 1500));
-
-        printContainer.style.display = 'none';
-        printContainer.remove();
-        resolve(true);
+      if (!result) {
+        throw new Error(lastPrinterError || 'Could not finish printing. Please check printer connection.');
       }
+
+      if (progressEl) progressEl.style.width = '100%';
+      if (progressTextEl) progressTextEl.textContent = '100%';
+      if (progressStatusEl) progressStatusEl.textContent = '✅ Done!';
+      if (statusEl) {
+        statusEl.textContent = '✅ Receipt Printed!';
+        statusEl.style.color = '#059669';
+      }
+      if (subtitleEl) subtitleEl.textContent = 'Paper has been fully fed out';
+      if (paperStrip) {
+        paperStrip.style.height = '75px';
+        paperStrip.style.opacity = '1';
+      }
+
+      await new Promise(r => setTimeout(r, 1200));
+      closeModal(true);
     } catch (err) {
+      if (cancelled || settled) return;
       console.error('Print error:', err);
-      const statusEl = document.getElementById('printAnimStatus');
       if (statusEl) {
         statusEl.textContent = '❌ Print Failed';
         statusEl.style.color = '#ef4444';
       }
-      document.getElementById('printAnimSubtitle').textContent = 'Please check printer connection';
+      if (subtitleEl) subtitleEl.textContent = err?.message || 'Please check printer connection';
+      if (progressStatusEl) progressStatusEl.textContent = 'Stopped';
 
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      printContainer.style.display = 'none';
-      printContainer.remove();
-      resolve(false);
+      await new Promise(r => setTimeout(r, 2400));
+      closeModal(false);
     }
   });
 }
@@ -11149,8 +11675,8 @@ async function reprintReceipt(receipt) {
   }
   
   const success = await printReceiptWithAnimation(receipt, 1);
-  if (!success) {
-    await showAlertModal('Error', 'Failed to reprint. Check printer connection.');
+  if (!success && lastPrinterError !== 'Print cancelled') {
+    await showAlertModal('Print Failed', lastPrinterError || 'Failed to reprint. Check printer connection.');
   }
 }
 
@@ -12054,16 +12580,15 @@ async function openSettlementModal() {
   }
 }
 
-async function printSettlementReport(store, date, totals) {
+async function printSettlementReport(store, date, totals, options = {}) {
   if (!isPrinterReady()) {
     await showAlertModal('Printer not connected', 'Settlement recorded but could not print report. Please connect printer.');
     return false;
   }
 
   try {
-    const paperSize = document.getElementById('paperSizeSelectModal').value;
+    const paperSize = document.getElementById('paperSizeSelectModal')?.value || localStorage.getItem('printerPaperSize') || '58';
     const maxChars = paperSize === '58' ? 32 : 48;
-    const encoder = new TextEncoder();
 
     const storeName = store.charAt(0).toUpperCase() + store.slice(1).replace('_', ' ');
     const separator = '='.repeat(maxChars);
@@ -12117,20 +12642,23 @@ async function printSettlementReport(store, date, totals) {
     lines.push('');
     lines.push('');
 
-    const text = lines.join('\n');
-    const commands = [];
-    commands.push(0x1B, 0x40);
-    commands.push(0x1B, 0x61, 0x01);
-    for (let i = 0; i < text.length; i++) {
-      commands.push(text.charCodeAt(i));
-    }
-    commands.push(0x0A);
-    commands.push(0x1D, 0x56, 0x41, 0x00);
+    const bodyBytes = [0x1B, 0x40, 0x1B, 0x61, 0x01];
+    appendAsciiBytes(bodyBytes, lines.join('\n'));
+    bodyBytes.push(0x0A);
 
-    await sendChunkedData(new Uint8Array(commands), 500);
+    const segments = [
+      { bytes: new Uint8Array(bodyBytes), label: 'Printing settlement report...', delayAfterMs: 100 },
+      { bytes: new Uint8Array([0x1B, 0x64, 0x03, 0x1D, 0x56, 0x41, 0x00]), label: 'Feeding & cutting...', delayAfterMs: 120 }
+    ];
+
+    await withPrintJob('Settlement report', options, (signal) =>
+      sendPrinterSegments(segments, { signal, onProgress: options?.onProgress })
+    );
     return true;
   } catch (err) {
-    console.error('Settlement print error:', err);
+    if (!isAbortLikeError(err)) {
+      console.error('Settlement print error:', err);
+    }
     return false;
   }
 }
@@ -20559,20 +21087,19 @@ async function printSettlementReportWithAnimation(store, date, totals) {
       resolve(false);
       return;
     }
-    
-    // Show print animation container
+
     const printContainer = document.createElement('div');
     printContainer.className = 'receipt-print-container';
     printContainer.id = 'settlementPrintContainer';
     printContainer.innerHTML = `
       <div class="printer-icon" id="settlementPrintIcon">🖨️</div>
       <div class="printing-status" id="settlementPrintStatus">🖨️ Printing Settlement Report...</div>
-      <div class="printing-subtitle" id="settlementPrintSubtitle">Please wait, paper is feeding out</div>
+      <div class="printing-subtitle" id="settlementPrintSubtitle">Sending safely to ${activePrinterMode === 'wifi' ? 'WiFi' : 'Bluetooth'} printer</div>
       <div class="paper-animation">
         <div class="paper-strip" id="settlementPrintPaper">
           <span class="line center bold">═══ SETTLEMENT REPORT ═══</span>
-          <span class="line center" id="settlementStoreLine">${store}</span>
-          <span class="line center" id="settlementDateLine">${date}</span>
+          <span class="line center" id="settlementStoreLine">${escapeHtml(store)}</span>
+          <span class="line center" id="settlementDateLine">${escapeHtml(date)}</span>
           <span class="line">Cash: RM ${(totals.cashSystem || 0).toFixed(2)}</span>
           <span class="line">Card: RM ${(totals.cardSystem || 0).toFixed(2)}</span>
           <span class="line">QR Pay: RM ${(totals.qrSystem || 0).toFixed(2)}</span>
@@ -20587,150 +21114,147 @@ async function printSettlementReportWithAnimation(store, date, totals) {
         </div>
         <div class="progress-label">
           <span id="settlementPrintProgressText">0%</span>
-          <span id="settlementPrintProgressStatus">⏳ Printing...</span>
+          <span id="settlementPrintProgressStatus">Preparing...</span>
         </div>
       </div>
       <button class="cancel-print-btn" id="settlementPrintCancel">✕ Cancel</button>
     `;
     document.body.appendChild(printContainer);
     printContainer.style.display = 'flex';
-    
+
+    const jobController = new AbortController();
     let cancelled = false;
-    let progress = 0;
-    
-    document.getElementById('settlementPrintCancel')?.addEventListener('click', () => {
-      cancelled = true;
+    let settled = false;
+
+    const progressEl = printContainer.querySelector('#settlementPrintProgress');
+    const progressTextEl = printContainer.querySelector('#settlementPrintProgressText');
+    const progressStatusEl = printContainer.querySelector('#settlementPrintProgressStatus');
+    const statusEl = printContainer.querySelector('#settlementPrintStatus');
+    const subtitleEl = printContainer.querySelector('#settlementPrintSubtitle');
+    const paperStrip = printContainer.querySelector('#settlementPrintPaper');
+
+    const closeModal = (resultVal) => {
+      if (settled) return;
+      settled = true;
       printContainer.style.display = 'none';
       printContainer.remove();
-      resolve(false);
+      resolve(resultVal);
+    };
+
+    printContainer.querySelector('#settlementPrintCancel')?.addEventListener('click', () => {
+      cancelled = true;
+      lastPrinterError = 'Print cancelled';
+      jobController.abort(createAbortError('Print cancelled'));
+      cancelActivePrintJob();
+      closeModal(false);
     });
-    
-    const paperStrip = document.getElementById('settlementPrintPaper');
+
     if (paperStrip) {
       paperStrip.classList.add('animating');
     }
-    
+
     try {
-      const progressInterval = setInterval(() => {
-        if (cancelled) {
-          clearInterval(progressInterval);
-          return;
+      const result = await printSettlementReport(store, date, totals, {
+        signal: jobController.signal,
+        onProgress: ({ percent, phase }) => {
+          if (cancelled || settled) return;
+          if (progressEl) progressEl.style.width = `${percent}%`;
+          if (progressTextEl) progressTextEl.textContent = `${percent}%`;
+          if (progressStatusEl && phase) progressStatusEl.textContent = phase;
         }
-        progress += Math.random() * 12 + 3;
-        if (progress > 100) progress = 100;
-        document.getElementById('settlementPrintProgress').style.width = progress + '%';
-        document.getElementById('settlementPrintProgressText').textContent = Math.round(progress) + '%';
-        
-        const statusEl = document.getElementById('settlementPrintProgressStatus');
-        if (statusEl) {
-          if (progress < 30) statusEl.textContent = '⏳ Feeding paper...';
-          else if (progress < 60) statusEl.textContent = '📝 Printing content...';
-          else if (progress < 85) statusEl.textContent = '📄 Almost done...';
-          else statusEl.textContent = '✂️ Cutting...';
-        }
-        
-        if (progress >= 100) {
-          clearInterval(progressInterval);
-        }
-      }, 150);
-      
-      const result = await printSettlementReport(store, date, totals);
-      
-      clearInterval(progressInterval);
+      });
+
+      if (cancelled || settled) return;
 
       if (!result) {
-        throw new Error('Print failed');
+        throw new Error(lastPrinterError || 'Print failed. Check printer connection.');
       }
-      
-      if (!cancelled) {
-        document.getElementById('settlementPrintProgress').style.width = '100%';
-        document.getElementById('settlementPrintProgressText').textContent = '100%';
-        document.getElementById('settlementPrintProgressStatus').textContent = '✅ Done!';
-        
-        const statusEl = document.getElementById('settlementPrintStatus');
-        if (statusEl) {
-          statusEl.textContent = '✅ Settlement Printed!';
-          statusEl.style.color = '#059669';
-        }
-        document.getElementById('settlementPrintSubtitle').textContent = 'Paper has been fully fed out';
-        
-        if (paperStrip) {
-          paperStrip.style.height = '75px';
-          paperStrip.style.opacity = '1';
-        }
-        
-        await new Promise(resolve => setTimeout(resolve, 1500));
-        
-        printContainer.style.display = 'none';
-        printContainer.remove();
-        resolve(true);
+
+      if (progressEl) progressEl.style.width = '100%';
+      if (progressTextEl) progressTextEl.textContent = '100%';
+      if (progressStatusEl) progressStatusEl.textContent = '✅ Done!';
+      if (statusEl) {
+        statusEl.textContent = '✅ Settlement Printed!';
+        statusEl.style.color = '#059669';
       }
+      if (subtitleEl) subtitleEl.textContent = 'Paper has been fully fed out';
+      if (paperStrip) {
+        paperStrip.style.height = '75px';
+        paperStrip.style.opacity = '1';
+      }
+
+      await new Promise(r => setTimeout(r, 1200));
+      closeModal(true);
     } catch (err) {
+      if (cancelled || settled) return;
       console.error('Print error:', err);
-      const statusEl = document.getElementById('settlementPrintStatus');
       if (statusEl) {
         statusEl.textContent = '❌ Print Failed';
         statusEl.style.color = '#ef4444';
       }
-      document.getElementById('settlementPrintSubtitle').textContent = 'Please check printer connection';
-      
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      printContainer.style.display = 'none';
-      printContainer.remove();
-      resolve(false);
+      if (subtitleEl) subtitleEl.textContent = err?.message || 'Please check printer connection';
+      if (progressStatusEl) progressStatusEl.textContent = 'Stopped';
+
+      await new Promise(r => setTimeout(r, 2400));
+      closeModal(false);
     }
   });
 }
 async function printPromoVoucher(description, voucherId, validFrom, validTill) {
   if (!isPrinterReady()) return false;
 
-  const encoder = new TextEncoder();
-  const maxChars = document.getElementById('paperSizeSelectModal').value === '58' ? 32 : 48;
-  const separator = '='.repeat(maxChars);
-  const dash = '-'.repeat(maxChars);
+  try {
+    const maxChars = (document.getElementById('paperSizeSelectModal')?.value || localStorage.getItem('printerPaperSize') || '58') === '58' ? 32 : 48;
+    const separator = '='.repeat(maxChars);
+    const dash = '-'.repeat(maxChars);
 
-  const lines = [
-    '',
-    'PROMOTIONAL VOUCHER',
-    separator,
-    `OFFER: ${description}`,
-    `CODE: ${voucherId}`,
-    dash,
-    `VALID FROM: ${validFrom}`,
-    `VALID TILL: ${validTill}`,
-    separator,
-    'TERMS & CONDITIONS',
-    '- Present this QR code at checkout',
-    '- Not combinable with other promotions',
-    '- One time use only',
-    separator,
-    ''
-  ];
+    const safeDesc = sanitizeEscPosText(description || '');
+    const safeVoucherId = sanitizeEscPosText(String(voucherId || '')).trim();
+    const lines = [
+      '',
+      'PROMOTIONAL VOUCHER',
+      separator,
+      `OFFER: ${safeDesc}`,
+      `CODE: ${safeVoucherId}`,
+      dash,
+      `VALID FROM: ${sanitizeEscPosText(validFrom || '')}`,
+      `VALID TILL: ${sanitizeEscPosText(validTill || '')}`,
+      separator,
+      'TERMS & CONDITIONS',
+      '- Present this QR code at checkout',
+      '- Not combinable with other promotions',
+      '- One time use only',
+      separator,
+      ''
+    ];
 
-  const text = lines.join('\n');
+    const bodyBytes = [0x1B, 0x40, 0x1B, 0x61, 0x01];
+    appendAsciiBytes(bodyBytes, lines.join('\n'));
 
-  const commands = [];
-  commands.push(0x1B, 0x40);
-  commands.push(0x1B, 0x61, 0x01);
+    const segments = [
+      { bytes: new Uint8Array(bodyBytes), label: 'Printing promo voucher...', delayAfterMs: 70 }
+    ];
 
-  for (let ch of text) commands.push(ch.charCodeAt(0));
+    if (safeVoucherId.length > 0 && safeVoucherId.length <= 250) {
+      const qrDataLen = safeVoucherId.length;
+      const qrBytes = [
+        0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00,
+        0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x08,
+        0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x30,
+        0x1D, 0x28, 0x6B, (qrDataLen + 3) & 0xFF, ((qrDataLen + 3) >> 8) & 0xFF, 0x31, 0x50, 0x30
+      ];
+      appendAsciiBytes(qrBytes, safeVoucherId);
+      qrBytes.push(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30, 0x0A, 0x0A);
+      segments.push({ bytes: new Uint8Array(qrBytes), label: 'Printing QR code...', delayAfterMs: 120, isBinary: true });
+    }
 
-  const qrData = voucherId;
-  const qrDataLen = qrData.length;
+    segments.push({ bytes: new Uint8Array([0x1B, 0x64, 0x03, 0x1D, 0x56, 0x41, 0x00]), label: 'Feeding & cutting...', delayAfterMs: 120 });
 
-  commands.push(0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00);
-  commands.push(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x08);
-  commands.push(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x30);
-  const qrDataCommand = [0x1D, 0x28, 0x6B, (qrDataLen + 3) & 0xFF, ((qrDataLen + 3) >> 8) & 0xFF, 0x31, 0x50, 0x30];
-  for (let i = 0; i < qrDataLen; i++) qrDataCommand.push(qrData.charCodeAt(i));
-  commands.push(...qrDataCommand);
-  commands.push(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30);
-
-  commands.push(0x0A, 0x0A);
-  commands.push(0x1B, 0x64, 0x03);
-  commands.push(0x1D, 0x56, 0x41, 0x00);
-
-  return await sendChunkedData(new Uint8Array(commands), 500);
+    return await withPrintJob('Promo voucher', {}, (signal) => sendPrinterSegments(segments, { signal }));
+  } catch (err) {
+    console.error('Promo voucher print error:', err);
+    return false;
+  }
 }
 
 async function savePromoVoucherToSheet(voucherId, promoText, discountValue, employeeName, issueDate, expiryDate) {

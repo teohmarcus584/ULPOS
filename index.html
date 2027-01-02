@@ -4742,7 +4742,7 @@ const DEFAULT_STORES = [
     latitude: 5.3333,
     longitude: 100.3067,
     is_active: true,
-    prefix: 'QUE01'
+    prefix: 'TXN38'
   },
   {
     store_id: 'sunshine',
@@ -4751,7 +4751,7 @@ const DEFAULT_STORES = [
     latitude: 5.3249,
     longitude: 100.2816,
     is_active: true,
-    prefix: 'SUN01'
+    prefix: 'TXN39'
   },
   {
     store_id: 'gurney_paragon',
@@ -4760,11 +4760,271 @@ const DEFAULT_STORES = [
     latitude: 5.4368,
     longitude: 100.3111,
     is_active: true,
-    prefix: 'GUR01'
+    prefix: 'TNX40'
   }
 ];
 let storeIdToName = {};
 let storeNameToId = {};
+
+// ==================== CANONICAL TRANSACTION PREFIX CONFIG ====================
+const CANONICAL_TXN_PREFIX_CONFIG = {
+  queens: {
+    prefix: 'TXN38',
+    lookupPrefixes: ['TXN38'],
+    minCounter: 972442
+  },
+  sunshine: {
+    prefix: 'TXN39',
+    lookupPrefixes: ['TXN39'],
+    minCounter: 515
+  },
+  gurney_paragon: {
+    prefix: 'TNX40',
+    lookupPrefixes: ['TNX40', 'TXN40'],
+    minCounter: 98319
+  }
+};
+
+function getCanonicalTxnConfig(storeOrId) {
+  if (!storeOrId) return null;
+  const store = findStoreRecord(storeOrId);
+  const keys = [
+    store && normalizeStoreKey(store.store_id),
+    store && normalizeStoreKey(store.name),
+    normalizeStoreKey(storeOrId)
+  ].filter(Boolean);
+  for (const key of keys) {
+    if (CANONICAL_TXN_PREFIX_CONFIG[key]) {
+      return CANONICAL_TXN_PREFIX_CONFIG[key];
+    }
+  }
+  return null;
+}
+
+function extractHighestTxnCounter(rows, lookupPrefixes) {
+  let highest = 0;
+  if (!Array.isArray(rows) || !Array.isArray(lookupPrefixes) || lookupPrefixes.length === 0) {
+    return highest;
+  }
+  const escaped = lookupPrefixes
+    .filter(Boolean)
+    .map(p => String(p).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (escaped.length === 0) return highest;
+  const pattern = new RegExp(`^(?:${escaped.join('|')})(\\d{6,})$`, 'i');
+  for (const row of rows) {
+    const id = typeof row === 'string' ? row : (row && row.transaction_id);
+    if (!id) continue;
+    const match = String(id).trim().match(pattern);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (Number.isFinite(num) && num > highest) {
+        highest = num;
+      }
+    }
+  }
+  return highest;
+}
+
+// ==================== CASE-INSENSITIVE STORE HELPERS ====================
+function normalizeStoreKey(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function toTitleCaseStore(value) {
+  return String(value || '')
+    .replace(/_/g, ' ')
+    .trim()
+    .toLowerCase()
+    .replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function findStoreRecord(storeOrId) {
+  if (!storeOrId || !Array.isArray(stores) || stores.length === 0) return null;
+  if (typeof storeOrId === 'object' && storeOrId.store_id) {
+    return findStoreRecord(storeOrId.store_id);
+  }
+  const raw = String(storeOrId).trim();
+  if (!raw) return null;
+  const rawLower = raw.toLowerCase();
+  const key = normalizeStoreKey(raw);
+
+  // 1. Exact store_id
+  let match = stores.find(s => s && String(s.store_id || '').trim() === raw);
+  if (match) return match;
+  // 2. Case-insensitive store_id
+  match = stores.find(s => s && String(s.store_id || '').trim().toLowerCase() === rawLower);
+  if (match) return match;
+  // 3. Slugified store_id
+  if (key) {
+    match = stores.find(s => s && normalizeStoreKey(s.store_id) === key);
+    if (match) return match;
+  }
+  // 4. Case-insensitive display name
+  match = stores.find(s => s && String(s.name || '').trim().toLowerCase() === rawLower);
+  if (match) return match;
+  // 5. Slugified display name
+  if (key) {
+    match = stores.find(s => s && normalizeStoreKey(s.name) === key);
+    if (match) return match;
+  }
+  // 6. Prefix match (only if unique)
+  const prefixMatches = stores.filter(s => s && s.prefix && String(s.prefix).trim().toLowerCase() === rawLower);
+  if (prefixMatches.length === 1) return prefixMatches[0];
+  return null;
+}
+
+function storesMatch(a, b) {
+  if (!a || !b) return false;
+  const rawA = String(a).trim();
+  const rawB = String(b).trim();
+  if (!rawA || !rawB) return false;
+  if (rawA === rawB || rawA.toLowerCase() === rawB.toLowerCase()) return true;
+  const keyA = normalizeStoreKey(rawA);
+  const keyB = normalizeStoreKey(rawB);
+  if (keyA && keyB && keyA === keyB) return true;
+  const recA = findStoreRecord(rawA);
+  const recB = findStoreRecord(rawB);
+  if (recA && recB) {
+    return normalizeStoreKey(recA.store_id) === normalizeStoreKey(recB.store_id);
+  }
+  return false;
+}
+
+function getCanonicalStoreId(storeOrId) {
+  if (!storeOrId) return '';
+  const rec = findStoreRecord(storeOrId);
+  return rec ? rec.store_id : String(storeOrId).trim();
+}
+
+function getStoreQueryValues(storeOrId) {
+  const set = new Set();
+  const addVariants = (val) => {
+    if (!val) return;
+    const raw = String(val).trim();
+    if (!raw) return;
+    set.add(raw);
+    set.add(raw.toLowerCase());
+    set.add(raw.toUpperCase());
+    const slug = normalizeStoreKey(raw);
+    if (slug) {
+      set.add(slug);
+      set.add(slug.toUpperCase());
+      set.add(slug.split('_').map(w => w ? w[0].toUpperCase() + w.slice(1) : '').join('_'));
+    }
+    const spaced = raw.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+    if (spaced) {
+      set.add(spaced);
+      set.add(spaced.toLowerCase());
+      set.add(spaced.toUpperCase());
+      set.add(toTitleCaseStore(spaced));
+    }
+  };
+  addVariants(storeOrId);
+  const rec = findStoreRecord(storeOrId);
+  if (rec) {
+    addVariants(rec.store_id);
+    addVariants(rec.name);
+  }
+  // Also include matching DEFAULT_STORES variants (e.g. if renamed from Queens -> QUEENS)
+  if (typeof DEFAULT_STORES !== 'undefined' && Array.isArray(DEFAULT_STORES)) {
+    const key = normalizeStoreKey(rec ? rec.store_id : storeOrId);
+    const nameKey = rec ? normalizeStoreKey(rec.name) : key;
+    const def = DEFAULT_STORES.find(d =>
+      normalizeStoreKey(d.store_id) === key ||
+      normalizeStoreKey(d.name) === nameKey
+    );
+    if (def) {
+      addVariants(def.store_id);
+      addVariants(def.name);
+    }
+  }
+  return Array.from(set).filter(Boolean);
+}
+
+function applyStoreFilter(query, column, storeOrId) {
+  const variants = getStoreQueryValues(storeOrId);
+  if (variants.length === 0) return query;
+  if (variants.length === 1) return query.eq(column, variants[0]);
+  return query.in(column, variants);
+}
+
+function getStockColumnForStore(storeOrId, explicitStoreObj = null) {
+  const storeObj = explicitStoreObj || findStoreRecord(storeOrId);
+  if (storeObj && storeObj.slot_number) {
+    return `stock_store_${String(storeObj.slot_number).padStart(2, '0')}`;
+  }
+  const key = normalizeStoreKey(storeObj ? storeObj.store_id : storeOrId);
+  return `stock_${key || String(storeOrId || '').trim().toLowerCase()}`;
+}
+
+function getAvailabilityColumnForStore(storeOrId, explicitStoreObj = null) {
+  const storeObj = explicitStoreObj || findStoreRecord(storeOrId);
+  if (storeObj && storeObj.slot_number) {
+    return `available_store_${String(storeObj.slot_number).padStart(2, '0')}`;
+  }
+  const key = normalizeStoreKey(storeObj ? storeObj.store_id : storeOrId);
+  return `available_${key || String(storeOrId || '').trim().toLowerCase()}`;
+}
+
+function readProductStoreField(row, column, storeOrId, prefix) {
+  if (!row || typeof row !== 'object') return undefined;
+  if (row[column] !== undefined) return row[column];
+  const lowerCol = column.toLowerCase();
+  if (row[lowerCol] !== undefined) return row[lowerCol];
+  const candidates = [];
+  if (prefix) {
+    const k1 = normalizeStoreKey(storeOrId);
+    if (k1) candidates.push(`${prefix}_${k1}`);
+    const storeObj = findStoreRecord(storeOrId);
+    if (storeObj) {
+      const k2 = normalizeStoreKey(storeObj.store_id);
+      const k3 = normalizeStoreKey(storeObj.name);
+      if (k2) candidates.push(`${prefix}_${k2}`);
+      if (k3) candidates.push(`${prefix}_${k3}`);
+    }
+  }
+  for (const c of candidates) {
+    if (row[c] !== undefined) return row[c];
+  }
+  // Final case-insensitive key scan
+  const targets = new Set([lowerCol, ...candidates.map(c => c.toLowerCase())]);
+  for (const key of Object.keys(row)) {
+    if (targets.has(key.toLowerCase())) return row[key];
+  }
+  return undefined;
+}
+
+function getProductsCacheKey(storeOrId) {
+  return `products_${normalizeStoreKey(storeOrId) || String(storeOrId || '').trim().toLowerCase()}`;
+}
+
+function getProductsHashCacheKey(storeOrId) {
+  return `products_hash_${normalizeStoreKey(storeOrId) || String(storeOrId || '').trim().toLowerCase()}`;
+}
+
+function getStoreReportCacheKey(store, from, to) {
+  return `store_${normalizeStoreKey(store) || String(store || '').trim().toLowerCase()}_${from}_${to}`;
+}
+
+function findStoreElement(selector, storeId) {
+  const nodes = document.querySelectorAll(selector);
+  for (const el of nodes) {
+    if (storesMatch(el.getAttribute('data-store'), storeId)) return el;
+  }
+  return null;
+}
+
+function syncCurrentStoreSelection() {
+  if (!Array.isArray(stores) || stores.length === 0) return;
+  const matched = currentStore ? findStoreRecord(currentStore) : null;
+  if (matched) {
+    currentStore = matched.store_id;
+  }
+}
 let storeFilterActive = true; // Default: ON (show only store-specific products)
 let showAllProductsInInventory = false; // Override in inventory mode
 // ==================== DOM ELEMENTS ====================
@@ -5641,17 +5901,10 @@ async function fetchProductsFromSheet(force = false) {
   try {
     const store = currentStore;
     
-    // Find the store to get its slot number
-    const currentStoreObj = stores.find(s => s.store_id === store);
-    let stockColumn = `stock_${store}`; // Fallback for old stores
-    
-    if (currentStoreObj && currentStoreObj.slot_number) {
-      const slotNumStr = String(currentStoreObj.slot_number).padStart(2, '0');
-      stockColumn = `stock_store_${slotNumStr}`;
-      console.log(`📦 Using slot-based stock column: ${stockColumn}`);
-    } else {
-      console.log(`📦 Using fallback stock column: ${stockColumn}`);
-    }
+    // Find the store to get its slot number or normalized legacy column
+    const currentStoreObj = findStoreRecord(store);
+    const stockColumn = getStockColumnForStore(store, currentStoreObj);
+    console.log(`📦 Using stock column: ${stockColumn} (store: ${store})`);
     
     const { data, error } = await supabase
       .from('products')
@@ -5660,25 +5913,25 @@ async function fetchProductsFromSheet(force = false) {
     
     if (error) throw error;
     
-    // ✅ Build product objects with BOTH slot-based AND old fields
+    // ✅ Build product objects with BOTH slot-based AND normalized store fields
     products = data.map(p => {
+      const resolvedStock = readProductStoreField(p, stockColumn, store, 'stock');
       const product = {
         id: p.id,
         name: p.name,
         price: parseFloat(p.price),
-        stock: parseInt(p[stockColumn]) || 0,
+        stock: parseInt(resolvedStock) || 0,
         category: p.category || "Uncategorized"
       };
       
-      // ✅ IMPORTANT: Add slot-based fields for ALL stores that have slots
+      // ✅ IMPORTANT: Add slot-based & normalized fields for ALL stores
       stores.forEach(s => {
-        if (s.slot_number) {
-          const slotNumStr = String(s.slot_number).padStart(2, '0');
-          const availabilityKey = `available_store_${slotNumStr}`;
-          const stockKey = `stock_store_${slotNumStr}`;
-          product[availabilityKey] = p[availabilityKey] !== false;
-          product[stockKey] = parseInt(p[stockKey]) || 0;
-        }
+        const availabilityKey = getAvailabilityColumnForStore(s.store_id, s);
+        const stockKey = getStockColumnForStore(s.store_id, s);
+        const rawAvail = readProductStoreField(p, availabilityKey, s.store_id, 'available');
+        const rawStock = readProductStoreField(p, stockKey, s.store_id, 'stock');
+        product[availabilityKey] = rawAvail !== false;
+        product[stockKey] = parseInt(rawStock) || 0;
       });
       
       // ✅ ALSO add the old store-specific fields for compatibility
@@ -5851,13 +6104,8 @@ function renderProductGrid() {
     
     // Apply store filter to categories
     if (storeFilterActive && !showAllProductsInInventory) {
-      const storeObj = stores.find(s => s.store_id === currentStore);
-      let availabilityKey = `available_${currentStore}`;
-      
-      if (storeObj && storeObj.slot_number) {
-        const slotNumStr = String(storeObj.slot_number).padStart(2, '0');
-        availabilityKey = `available_store_${slotNumStr}`;
-      }
+      const storeObj = findStoreRecord(currentStore);
+      const availabilityKey = getAvailabilityColumnForStore(currentStore, storeObj);
       
       const availableProducts = products.filter(p => p[availabilityKey] !== false);
       categories = [...new Set(availableProducts.map(p => p.category))];
@@ -5919,13 +6167,8 @@ function renderProductGrid() {
   
   // 1. Store filter
   if (storeFilterActive && !showAllProductsInInventory && !inventoryMode) {
-    const storeObj = stores.find(s => s.store_id === currentStore);
-    let availabilityKey = `available_${currentStore}`;
-    
-    if (storeObj && storeObj.slot_number) {
-      const slotNumStr = String(storeObj.slot_number).padStart(2, '0');
-      availabilityKey = `available_store_${slotNumStr}`;
-    }
+    const storeObj = findStoreRecord(currentStore);
+    const availabilityKey = getAvailabilityColumnForStore(currentStore, storeObj);
     
     filtered = filtered.filter(p => p[availabilityKey] !== false);
   }
@@ -5999,11 +6242,7 @@ function renderProductGrid() {
       
       let anyStoreAvailable = false;
       stores.forEach(s => {
-        let field = `available_${s.store_id}`;
-        if (s.slot_number) {
-          const slotNumStr = String(s.slot_number).padStart(2, '0');
-          field = `available_store_${slotNumStr}`;
-        }
+        const field = getAvailabilityColumnForStore(s.store_id, s);
         if (prod[field] !== false) {
           anyStoreAvailable = true;
         }
@@ -6031,18 +6270,10 @@ function renderProductGrid() {
             <div style="font-size: 0.7rem; font-weight: 600; color: #64748b; text-align: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">AVAILABLE AT</div>
             
             ${stores.map(store => {
-              let availabilityField = `available_${store.store_id}`;
-              if (store.slot_number) {
-                const slotNumStr = String(store.slot_number).padStart(2, '0');
-                availabilityField = `available_store_${slotNumStr}`;
-              }
-              
+              const availabilityField = getAvailabilityColumnForStore(store.store_id, store);
               const isAvailable = prod[availabilityField] !== false;
               const storeName = store.name;
-              let emoji = '🏪';
-              if (store.store_id === 'queens') emoji = '🏬';
-              else if (store.store_id === 'sunshine') emoji = '☀️';
-              else if (store.store_id === 'gurney_paragon') emoji = '🏙️';
+              const emoji = getStoreEmoji(store.store_id);
               
               return `
                 <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.85rem; padding: 2px 4px; border-radius: 4px; transition: background 0.2s; ${isAvailable ? 'background: rgba(44, 122, 75, 0.08);' : 'background: rgba(239, 68, 68, 0.08);'}">
@@ -6449,18 +6680,10 @@ async function handleAvailabilityChange(e) {
     return;
   }
   
-  // ✅ Determine which field to update
-  const storeObj = stores.find(s => s.store_id === store);
-  let availabilityField = `available_${store}`; // Default for old stores
-  
-  // If store has a slot, use slot-based field
-  if (storeObj && storeObj.slot_number) {
-    const slotNumStr = String(storeObj.slot_number).padStart(2, '0');
-    availabilityField = `available_store_${slotNumStr}`;
-    console.log(`📦 Using slot-based availability column: ${availabilityField}`);
-  } else {
-    console.log(`📦 Using fallback availability column: ${availabilityField}`);
-  }
+  // ✅ Determine which field to update (slot-based or normalized legacy column)
+  const storeObj = findStoreRecord(store);
+  const availabilityField = getAvailabilityColumnForStore(store, storeObj);
+  console.log(`📦 Using availability column: ${availabilityField}`);
   
   // ✅ Update the product object IMMEDIATELY (optimistic update)
   product[availabilityField] = isChecked;
@@ -6524,11 +6747,7 @@ async function handleAvailabilityChange(e) {
         
         // Check both slot-based and old stores
         stores.forEach(s => {
-          let field = `available_${s.store_id}`;
-          if (s.slot_number) {
-            const slotNumStr = String(s.slot_number).padStart(2, '0');
-            field = `available_store_${slotNumStr}`;
-          }
+          const field = getAvailabilityColumnForStore(s.store_id, s);
           if (product[field] !== false) {
             anyStoreAvailable = true;
           }
@@ -6616,14 +6835,9 @@ function refreshInventoryCheckboxes() {
     
     if (!product) return;
     
-    // Find the store's slot number
-    const storeObj = stores.find(s => s.store_id === store);
-    let availabilityField = `available_${store}`;
-    
-    if (storeObj && storeObj.slot_number) {
-      const slotNumStr = String(storeObj.slot_number).padStart(2, '0');
-      availabilityField = `available_store_${slotNumStr}`;
-    }
+    // Find the store's slot number or normalized legacy column
+    const storeObj = findStoreRecord(store);
+    const availabilityField = getAvailabilityColumnForStore(store, storeObj);
     
     // Get the actual value from the product object - use strict equality
     const isAvailable = product[availabilityField] === true;
@@ -6658,33 +6872,31 @@ function enterInventoryMode() {
 
 function getStoreAvailabilityBadge(product) {
   if (!product) return '';
-  
-  const stores = [];
-  if (product.available_queens) stores.push('Q');
-  if (product.available_sunshine) stores.push('S');
-  if (product.available_gurney_paragon) stores.push('G');
-  
-  if (stores.length === 0) return '🚫';
-  if (stores.length === 3) return '🌍';
-  return `📍${stores.join('')}`;
+  const activeStores = Array.isArray(stores) && stores.length > 0 ? stores : DEFAULT_STORES;
+  const badges = [];
+  activeStores.forEach(s => {
+    const field = getAvailabilityColumnForStore(s.store_id, s);
+    if (readProductStoreField(product, field, s.store_id, 'available') !== false) {
+      badges.push(String(s.name || s.store_id).trim().charAt(0).toUpperCase());
+    }
+  });
+  if (badges.length === 0) return '🚫';
+  if (badges.length === activeStores.length) return '🌍';
+  return `📍${badges.join('')}`;
 }
 
 function getStoreAvailabilityText(product) {
   if (!product) return '';
-  
-  // Dynamic store names from Supabase
-const storeNames = {};
-stores.forEach(s => {
-  storeNames[s.store_id] = s.name;
-});
-  
+  const activeStores = Array.isArray(stores) && stores.length > 0 ? stores : DEFAULT_STORES;
   const available = [];
-  if (product.available_queens) available.push(storeNames.queens);
-  if (product.available_sunshine) available.push(storeNames.sunshine);
-  if (product.available_gurney_paragon) available.push(storeNames.gurney_paragon);
-  
+  activeStores.forEach(s => {
+    const field = getAvailabilityColumnForStore(s.store_id, s);
+    if (readProductStoreField(product, field, s.store_id, 'available') !== false) {
+      available.push(s.name || s.store_id);
+    }
+  });
   if (available.length === 0) return '🚫 Not available at any store';
-  if (available.length === 3) return '🌍 Available at all stores';
+  if (available.length === activeStores.length) return '🌍 Available at all stores';
   return `📍 Available at: ${available.join(', ')}`;
 }
 
@@ -6701,17 +6913,10 @@ function updateStockForProduct(productId, newStock, delta) {
     return;
   }
 
-  // ✅ Find the current store's slot number
-  const currentStoreObj = stores.find(s => s.store_id === currentStore);
-  let stockColumn = `stock_${currentStore}`; // Fallback for old stores
-  
-  if (currentStoreObj && currentStoreObj.slot_number) {
-    const slotNumStr = String(currentStoreObj.slot_number).padStart(2, '0');
-    stockColumn = `stock_store_${slotNumStr}`;
-    console.log(`📦 Using slot-based stock column: ${stockColumn}`);
-  } else {
-    console.log(`📦 Using fallback stock column: ${stockColumn}`);
-  }
+  // ✅ Find the current store's slot number or normalized legacy column
+  const currentStoreObj = findStoreRecord(currentStore);
+  const stockColumn = getStockColumnForStore(currentStore, currentStoreObj);
+  console.log(`📦 Using stock column: ${stockColumn}`);
 
   // Update local product
   product.stock = newStock;
@@ -7024,10 +7229,13 @@ async function clearStockHistory() {
       showLoading('Deleting stock history...');
       
       try {
-        const { error } = await supabase
-          .from('stock_history')
-          .delete()
-          .eq('store', currentStore);
+        const { error } = await applyStoreFilter(
+          supabase
+            .from('stock_history')
+            .delete(),
+          'store',
+          currentStore
+        );
         
         if (error) throw error;
         
@@ -8086,16 +8294,9 @@ async function completeCheckout(paymentMethod, cashReceived) {
       // ✅ STOCK UPDATE
       console.log('🔄 Updating stock for items...');
       
-      const currentStoreObj = stores.find(s => s.store_id === currentStore);
-      let stockColumn = `stock_${currentStore}`;
-      
-      if (currentStoreObj && currentStoreObj.slot_number) {
-        const slotNumStr = String(currentStoreObj.slot_number).padStart(2, '0');
-        stockColumn = `stock_store_${slotNumStr}`;
-        console.log(`📦 Using slot-based stock column: ${stockColumn}`);
-      } else {
-        console.log(`📦 Using fallback stock column: ${stockColumn}`);
-      }
+      const currentStoreObj = findStoreRecord(currentStore);
+      const stockColumn = getStockColumnForStore(currentStore, currentStoreObj);
+      console.log(`📦 Using stock column: ${stockColumn}`);
       
       for (let item of saleItems) {
         const product = products.find(p => p.id == item.id);
@@ -8126,7 +8327,7 @@ async function completeCheckout(paymentMethod, cashReceived) {
         }
       }
 
-      localStorage.setItem(`products_${currentStore}`, JSON.stringify({
+      localStorage.setItem(getProductsCacheKey(currentStore), JSON.stringify({
         timestamp: Date.now(),
         products: products
       }));
@@ -8819,64 +9020,74 @@ async function getNextIRSInvoiceNumber() {
   }
 }
 async function getNextTransactionNumber(store) {
+  const txnConfig = getCanonicalTxnConfig(store);
+  const prefix = txnConfig ? txnConfig.prefix : await getStorePrefix(store);
+  const lookupPrefixes = txnConfig ? txnConfig.lookupPrefixes : [prefix];
+  const minCounter = txnConfig ? txnConfig.minCounter : 0;
+  const localCounterKey = `lastTxnCounter_${prefix}`;
+
   try {
-    // Get prefix dynamically
-    const prefix = await getStorePrefix(store);
-    
-    console.log(`🔍 Getting next transaction number for ${store} with prefix ${prefix}`);
-    
-    // Get ALL transactions with this prefix
-    const { data, error } = await supabase
-      .from('transactions')
-      .select('transaction_id')
-      .ilike('transaction_id', `${prefix}%`)
-      .order('transaction_id', { ascending: false });
-    
-    if (error) {
-      console.error('❌ Error fetching transactions:', error);
-      throw error;
-    }
-    
-    let highestNum = 0;
-    
-    if (data && data.length > 0) {
-      console.log(`📋 Found ${data.length} transactions with prefix ${prefix}`);
-      
-      // Extract all numbers and find the highest
-      for (const row of data) {
-        const id = row.transaction_id;
-        // Extract number from PREFIXXXXXX format
-        const match = id.match(new RegExp(`${prefix}(\\d+)`));
-        if (match) {
-          const num = parseInt(match[1]);
-          if (num > highestNum) {
-            highestNum = num;
-          }
+    console.log(`🔍 Getting next transaction number for ${store} with prefix ${prefix} (scanning: ${lookupPrefixes.join(', ')})`);
+
+    const pageSize = 1000;
+    const maxPages = 25;
+    let dbHighest = 0;
+    let totalFetched = 0;
+
+    for (const lookupPrefix of lookupPrefixes) {
+      for (let page = 0; page < maxPages; page++) {
+        const from = page * pageSize;
+        const to = from + pageSize - 1;
+        const { data, error } = await supabase
+          .from('transactions')
+          .select('transaction_id')
+          .ilike('transaction_id', `${lookupPrefix}%`)
+          .order('transaction_id', { ascending: false })
+          .range(from, to);
+
+        if (error) {
+          console.error(`❌ Error fetching transactions for prefix ${lookupPrefix}:`, error);
+          throw error;
         }
+
+        if (!data || data.length === 0) break;
+
+        totalFetched += data.length;
+        const pageMax = extractHighestTxnCounter(data, [lookupPrefix]);
+        if (pageMax > dbHighest) {
+          dbHighest = pageMax;
+        }
+
+        if (data.length < pageSize) break;
       }
-      
-      console.log(`📊 Highest number found: ${highestNum}`);
-    } else {
-      console.log(`📊 No existing transactions found for ${prefix}, starting at 1`);
     }
-    
-    // Start from 1 if no transactions found
+
+    const highestNum = Math.max(dbHighest, minCounter);
+    console.log(`📋 Scanned ${totalFetched} rows for ${prefix} | DB max: ${dbHighest} | Floor: ${minCounter} | Using: ${highestNum}`);
+
     const nextNum = highestNum + 1;
-    
-    // Ensure we have 6 digits (pad with zeros)
+    try {
+      localStorage.setItem(localCounterKey, String(nextNum));
+    } catch (storageErr) {}
+
     const paddedNum = String(nextNum).padStart(6, '0');
     const newId = `${prefix}${paddedNum}`;
-    
+
     console.log(`✅ Generated new transaction ID: ${newId}`);
     return newId;
-    
+
   } catch (err) {
     console.error('❌ Failed to get transaction number:', err);
-    // Fallback: use timestamp
-    const prefix = await getStorePrefix(store);
-    const timestamp = Date.now().toString().slice(-6);
-    const fallbackId = `${prefix}${timestamp}`;
-    console.log(`⚠️ Using fallback ID: ${fallbackId}`);
+    let storedCounter = 0;
+    try {
+      storedCounter = parseInt(localStorage.getItem(localCounterKey) || '0', 10) || 0;
+    } catch (storageErr) {}
+    const nextNum = Math.max(minCounter, storedCounter) + 1;
+    try {
+      localStorage.setItem(localCounterKey, String(nextNum));
+    } catch (storageErr) {}
+    const fallbackId = `${prefix}${String(nextNum).padStart(6, '0')}`;
+    console.log(`⚠️ Using counter fallback ID: ${fallbackId}`);
     return fallbackId;
   }
 }
@@ -9138,8 +9349,8 @@ function getRecentEsp32Ips() {
     }))
     .filter((item, idx, arr) => arr.findIndex(x => x.url === item.url) === idx)
     .sort((a, b) => {
-      const aMatch = (currentStore && a.storeId === currentStore) ? 1 : 0;
-      const bMatch = (currentStore && b.storeId === currentStore) ? 1 : 0;
+      const aMatch = (currentStore && storesMatch(a.storeId, currentStore)) ? 1 : 0;
+      const bMatch = (currentStore && storesMatch(b.storeId, currentStore)) ? 1 : 0;
       if (bMatch !== aMatch) return bMatch - aMatch;
       return (b.lastConnectedAt || 0) - (a.lastConnectedAt || 0);
     })
@@ -10652,7 +10863,7 @@ async function printReceipt(transaction, copies = 1) {
     const logoCommands = await buildReceiptLogoEscPosCommands(paperSize);
     const encoder = new TextEncoder();
     const employeeName = transaction.employee_name || getEmployeeName(transaction.employee_id) || 'N/A';
-    const storeLocation = transaction.store ? transaction.store.charAt(0).toUpperCase() + transaction.store.slice(1) : 'Queens';
+    const storeLocation = transaction.store ? getStoreName(transaction.store) : (getStoreName(currentStore) || 'Queens');
     const maxChars = paperSize === '58' ? 32 : 48;
 
     function formatProductLine(name, price, qty, total, isNegative = false) {
@@ -11053,7 +11264,7 @@ async function fetchAndCacheReceipts() {
     
     // ✅ Apply store filter (if not 'all')
     if (store && store !== 'all') {
-      query = query.eq('store', store);
+      query = applyStoreFilter(query, 'store', store);
       console.log('✅ Auto-refresh filtering by store:', store);
     } else {
       console.log('✅ Auto-refresh: Showing ALL stores');
@@ -11126,7 +11337,7 @@ async function fetchReceipts(store, employeeId, from, to, search) {
       .order('timestamp', { ascending: false });
     
     if (store && store !== 'all') {
-      query = query.eq('store', store);
+      query = applyStoreFilter(query, 'store', store);
       console.log('✅ Filtering by store:', store);
     }
     
@@ -11338,7 +11549,7 @@ function renderReceiptsList(receipts) {
             </div>
           </div>
           <div class="receipt-details" style="${isRefund ? 'color: #991b1b;' : ''}">
-            <div>Store: ${rec.store || 'N/A'}</div>
+            <div>Store: ${escapeHtml(rec.store ? getStoreName(rec.store) : 'N/A')}</div>
             <div>Cashier ID: ${escapeHtml(employeeName)}</div>
             <div>Sales Person: ${rec.sales_person_name || 'N/A'}</div>
             ${isRefund ? `<div style="color: #dc2626; font-weight: 600; margin-top: 4px;">🔄 This is a refund transaction</div>` : ''}
@@ -11684,16 +11895,9 @@ async function processRefund(transactionId, store) {
     // ✅ RESTORE STOCK - USING SLOT-BASED COLUMNS
     console.log('🔄 Restoring stock for refund...');
     
-    const storeObj = stores.find(s => s.store_id === store);
-    let stockColumn = `stock_${store}`;
-    
-    if (storeObj && storeObj.slot_number) {
-      const slotNumStr = String(storeObj.slot_number).padStart(2, '0');
-      stockColumn = `stock_store_${slotNumStr}`;
-      console.log(`📦 Using slot-based stock column for refund: ${stockColumn}`);
-    } else {
-      console.log(`📦 Using fallback stock column for refund: ${stockColumn}`);
-    }
+    const storeObj = findStoreRecord(store);
+    const stockColumn = getStockColumnForStore(store, storeObj);
+    console.log(`📦 Using stock column for refund: ${stockColumn}`);
     
     const updatedProducts = [];
     
@@ -11767,7 +11971,7 @@ async function processRefund(transactionId, store) {
 
     // Update local data
     updateReceipts();
-    localStorage.removeItem(`products_${store}`);
+    localStorage.removeItem(getProductsCacheKey(store));
     await fetchProductsFromSheet();
     invalidateAllReportCaches();
 
@@ -11804,7 +12008,7 @@ async function viewIRSReports(store = null, fromDate = null, toDate = null) {
       .select('*')
       .order('timestamp', { ascending: false });
     
-    if (store && store !== 'all') query = query.eq('store', store);
+    if (store && store !== 'all') query = applyStoreFilter(query, 'store', store);
     if (fromDate) {
       const from = new Date(fromDate + 'T00:00:00+08:00');
       query = query.gte('timestamp', from.toISOString());
@@ -12040,10 +12244,13 @@ async function checkSettlementStatus(store, date) {
     const startDate = new Date(date + 'T00:00:00+08:00');
     const endDate = new Date(date + 'T23:59:59+08:00');
     
-    const { data: txData, error: txError } = await supabase
-      .from('transactions')
-      .select('settled')
-      .eq('store', store)
+    const { data: txData, error: txError } = await applyStoreFilter(
+      supabase
+        .from('transactions')
+        .select('settled'),
+      'store',
+      store
+    )
       .gte('timestamp', startDate.toISOString())
       .lte('timestamp', endDate.toISOString())
       .eq('settled', false);
@@ -12061,12 +12268,17 @@ async function checkSettlementStatus(store, date) {
       console.log('✅ All transactions for this date are settled - no settlement needed');
       
       // ✅ Check if a settlement record exists (for display purposes)
-      const { data: settlementData, error: settlementError } = await supabase
-        .from('settlements')
-        .select('*')
-        .eq('store', store)
+      const { data: settlementRows } = await applyStoreFilter(
+        supabase
+          .from('settlements')
+          .select('*'),
+        'store',
+        store
+      )
         .eq('date', date)
-        .maybeSingle();
+        .order('timestamp', { ascending: false })
+        .limit(1);
+      const settlementData = settlementRows && settlementRows[0] ? settlementRows[0] : null;
       
       return {
         exists: true,
@@ -12077,12 +12289,17 @@ async function checkSettlementStatus(store, date) {
     }
     
     // ✅ If there ARE unsettled transactions, check if settlement record exists
-    const { data: settlementData, error: settlementError } = await supabase
-      .from('settlements')
-      .select('*')
-      .eq('store', store)
+    const { data: settlementRows, error: settlementError } = await applyStoreFilter(
+      supabase
+        .from('settlements')
+        .select('*'),
+      'store',
+      store
+    )
       .eq('date', date)
-      .maybeSingle();
+      .order('timestamp', { ascending: false })
+      .limit(1);
+    const settlementData = settlementRows && settlementRows[0] ? settlementRows[0] : null;
     
     if (settlementError) {
       console.error('❌ Settlement check error:', settlementError);
@@ -12271,10 +12488,13 @@ async function getUnsettledTransactionCount(store, date) {
     const endDate = new Date(date + 'T23:59:59+08:00');
     
     // Get all transactions for this store and date range
-    const { data, error } = await supabase
-      .from('transactions')
-      .select('settled')
-      .eq('store', store)
+    const { data, error } = await applyStoreFilter(
+      supabase
+        .from('transactions')
+        .select('settled'),
+      'store',
+      store
+    )
       .gte('timestamp', startDate.toISOString())
       .lte('timestamp', endDate.toISOString());
     
@@ -12768,7 +12988,7 @@ async function printSettlementReport(store, date, totals) {
     const maxChars = paperSize === '58' ? 32 : 48;
     const encoder = new TextEncoder();
 
-    const storeName = store.charAt(0).toUpperCase() + store.slice(1).replace('_', ' ');
+    const storeName = getStoreName(store);
     const separator = '='.repeat(maxChars);
     const dash = '-'.repeat(maxChars);
 
@@ -12851,10 +13071,13 @@ async function fetchSettlementsForStore(store) {
     }
     
     // ✅ Get ALL settlements for THIS SPECIFIC STORE ONLY
-    const { data, error } = await supabase
-      .from('settlements')
-      .select('*')
-      .eq('store', store)       // ✅ FILTER BY SPECIFIC STORE
+    const { data, error } = await applyStoreFilter(
+      supabase
+        .from('settlements')
+        .select('*'),
+      'store',
+      store
+    )
       .order('date', { ascending: false })
       .limit(100);
     
@@ -12912,7 +13135,7 @@ async function showReprintSettlementModal() {
   }
   
   // ✅ Update the modal title to show which store
-  const storeObj = stores.find(s => s.store_id === store);
+  const storeObj = findStoreRecord(store);
   const storeName = storeObj ? storeObj.name : store;
   const titleEl = modal.querySelector('.modal-title');
   if (titleEl) {
@@ -13153,10 +13376,13 @@ async function fetchUnsettledTransactionDates(store) {
     console.log(`   Fetching unsettled transactions BEFORE: ${yesterdayEndISO}`);
     
     // Get ALL unsettled transactions for THIS SPECIFIC STORE, EXCLUDING today
-    const { data, error } = await supabase
-      .from('transactions')
-      .select('timestamp, total, payment_method, settled, refunded, store')
-      .eq('store', store)                          // ✅ FILTER BY SPECIFIC STORE
+    const { data, error } = await applyStoreFilter(
+      supabase
+        .from('transactions')
+        .select('timestamp, total, payment_method, settled, refunded, store'),
+      'store',
+      store
+    )
       .eq('settled', false)                        // ✅ Only unsettled
       .eq('refunded', false)                       // ✅ Exclude refunds
       .lte('timestamp', yesterdayEndISO)           // ✅ EXCLUDE TODAY (only past dates)
@@ -13175,14 +13401,14 @@ async function fetchUnsettledTransactionDates(store) {
     console.log(`📊 Found ${data.length} past unsettled transactions for store "${store}"`);
     
     // ✅ SAFETY: Double-check that all returned transactions belong to this store
-    const wrongStore = data.filter(tx => tx.store !== store);
+    const wrongStore = data.filter(tx => !storesMatch(tx.store, store));
     if (wrongStore.length > 0) {
       console.error(`❌ DATA LEAK DETECTED: ${wrongStore.length} transactions from other stores!`);
       console.error('Wrong store transactions:', wrongStore.map(t => t.store));
     }
     
-    // Filter to only correct store
-    const validData = data.filter(tx => tx.store === store);
+    // Filter to only correct store (case-insensitive)
+    const validData = data.filter(tx => storesMatch(tx.store, store));
     
     // Group by date (using MYT timezone)
     const dateGroups = {};
@@ -13388,7 +13614,7 @@ async function openSettlementForDate(store, date) {
   // ============================================================
   // ✅ STEP 3: VERIFY STORE EXISTS
   // ============================================================
-  const storeObj = stores.find(s => s.store_id === store);
+  const storeObj = findStoreRecord(store);
   const storeName = storeObj ? storeObj.name : store;
   console.log(`   Store name: ${storeName}`);
   
@@ -13464,10 +13690,13 @@ async function openSettlementForDate(store, date) {
     console.log(`🔍 Fetching transactions for store "${store}" on ${date}`);
     console.log(`   Range: ${startDate.toISOString()} → ${endDate.toISOString()}`);
     
-    const { data, error } = await supabase
-      .from('transactions')
-      .select('*')
-      .eq('store', store)
+    const { data, error } = await applyStoreFilter(
+      supabase
+        .from('transactions')
+        .select('*'),
+      'store',
+      store
+    )
       .eq('settled', false)
       .eq('refunded', false)
       .gt('total', 0)
@@ -13476,8 +13705,8 @@ async function openSettlementForDate(store, date) {
     
     if (error) throw error;
     
-    // Safety: Verify all transactions belong to correct store
-    const validTransactions = (data || []).filter(tx => tx.store === store);
+    // Safety: Verify all transactions belong to correct store (case-insensitive)
+    const validTransactions = (data || []).filter(tx => storesMatch(tx.store, store));
     
     console.log(`✅ Found ${validTransactions.length} unsettled transactions for "${store}" on ${date}`);
     
@@ -13717,14 +13946,16 @@ function updateStoreCashSummary() {
     if (rec.collected === true) continue;
     const amount = parseFloat(rec.cash_actual);
     if (!isNaN(amount) && amount > 0) {
-      if (storeTotals.hasOwnProperty(rec.store)) {
-        storeTotals[rec.store] += amount;
+      const matchedStore = findStoreRecord(rec.store);
+      const canonicalKey = matchedStore ? matchedStore.store_id : rec.store;
+      if (Object.prototype.hasOwnProperty.call(storeTotals, canonicalKey)) {
+        storeTotals[canonicalKey] += amount;
       }
     }
   }
   
   for (const [store, total] of Object.entries(storeTotals)) {
-    const card = document.querySelector(`.store-cash-card[data-store="${store}"]`);
+    const card = findStoreElement('.store-cash-card', store);
     if (card) {
       const amountSpan = card.querySelector('.store-cash-amount');
       if (amountSpan) {
@@ -13761,7 +13992,7 @@ function filterCollectionTable() {
   });
   
   if (selectedStore !== 'all') {
-    filtered = filtered.filter(rec => rec.store === selectedStore);
+    filtered = filtered.filter(rec => storesMatch(rec.store, selectedStore));
   }
   
   renderCollectionTable(filtered);
@@ -13875,7 +14106,7 @@ async function loadCollectionHistory(fromDate = null, toDate = null) {
         const collector = rec.collected_by || 'Unknown';
         // ✅ Ensure amount is a valid number
         const amount = parseFloat(rec.cash_actual) || 0;
-        const storeName = rec.store ? rec.store.charAt(0).toUpperCase() + rec.store.slice(1).replace('_', ' ') : 'Unknown Store';
+        const storeName = rec.store ? getStoreName(rec.store) : 'Unknown Store';
         const settlementDate = new Date(rec.date).toLocaleDateString();
         
         detailsHtml += `
@@ -15114,8 +15345,8 @@ function showOutOfStockAlert(productName) {
 
 function checkAndNotifyOutOfStock(productId, productName, newStock) {
   // ✅ Get the store name dynamically from the stores array
-  const storeObj = stores.find(s => s.store_id === currentStore);
-  const storeName = storeObj ? storeObj.name : currentStore.charAt(0).toUpperCase() + currentStore.slice(1);
+  const storeObj = findStoreRecord(currentStore);
+  const storeName = storeObj ? storeObj.name : getStoreName(currentStore);
   
   const timestamp = new Date().toLocaleString();
 
@@ -15571,7 +15802,8 @@ async function loadPendingStockTakeRequests(modal) {
     
     const groupedByStore = {};
     validRequests.forEach(req => {
-      const storeKey = req.store;
+      const matched = findStoreRecord(req.store);
+      const storeKey = matched ? matched.store_id : (normalizeStoreKey(req.store) || req.store);
       if (!groupedByStore[storeKey]) {
         groupedByStore[storeKey] = [];
       }
@@ -15581,7 +15813,7 @@ async function loadPendingStockTakeRequests(modal) {
     let mainHtml = '';
     
     for (const [storeName, requests] of Object.entries(groupedByStore)) {
-      const storeDisplay = storeName.charAt(0).toUpperCase() + storeName.slice(1).replace('_', ' ');
+      const storeDisplay = getStoreName(storeName);
       const groupId = `store_${storeName}_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
       
       const categoryMap = {};
@@ -16106,34 +16338,30 @@ async function approveStoreGroup(groupId, modal) {
               throw new Error(`Request ${requestId} has no store associated. Please submit again.`);
             }
             
-            // ✅ Find the store's slot number - REFRESH from Supabase to ensure we have latest data
-            const { data: storeData, error: storeError } = await supabase
-              .from('stores')
-              .select('*')
-              .eq('store_id', storeForThisRequest)
-              .maybeSingle();
+            // ✅ Find the store's slot number - REFRESH from Supabase (case-insensitive)
+            const { data: storeRows, error: storeError } = await applyStoreFilter(
+              supabase
+                .from('stores')
+                .select('*'),
+              'store_id',
+              storeForThisRequest
+            ).limit(1);
             
             if (storeError) {
               console.error('Error fetching store data:', storeError);
               throw storeError;
             }
             
+            const storeData = (storeRows && storeRows[0]) || findStoreRecord(storeForThisRequest);
             if (!storeData) {
               console.error(`❌ Store ${storeForThisRequest} not found!`);
               throw new Error(`Store ${storeForThisRequest} not found. Please refresh and try again.`);
             }
             
-            // ✅ Use the fresh store data
+            // ✅ Use the fresh store data and normalized column resolver
             const storeObj = storeData;
-            let stockColumn = `stock_${storeForThisRequest}`; // Default for old stores
-            
-            if (storeObj && storeObj.slot_number) {
-              const slotNumStr = String(storeObj.slot_number).padStart(2, '0');
-              stockColumn = `stock_store_${slotNumStr}`;
-              console.log(`📦 Using slot-based stock column: ${stockColumn}`);
-            } else {
-              console.log(`📦 Using fallback stock column: ${stockColumn}`);
-            }
+            const stockColumn = getStockColumnForStore(storeForThisRequest, storeObj);
+            console.log(`📦 Using stock column: ${stockColumn}`);
             
             // Track this store for refresh
             if (!storeUpdates[storeForThisRequest]) {
@@ -16166,7 +16394,7 @@ async function approveStoreGroup(groupId, modal) {
                 // Always update the store-specific stock column
                 localProduct[stockColumn] = item.counted_stock;
                 // If the store being updated is the current store, update the main stock
-                if (storeForThisRequest === currentStore) {
+                if (storesMatch(storeForThisRequest, currentStore)) {
                   localProduct.stock = item.counted_stock;
                 }
                 console.log(`✅ Local product updated: ${localProduct.name} → ${stockColumn}: ${localProduct[stockColumn]}`);
@@ -16292,9 +16520,9 @@ async function approveStoreGroup(groupId, modal) {
         // This ensures we get fresh data for all stores
         const allStoreIds = stores.map(s => s.store_id);
         allStoreIds.forEach(storeId => {
-          localStorage.removeItem(`products_${storeId}`);
+          localStorage.removeItem(getProductsCacheKey(storeId));
         });
-        localStorage.removeItem(`products_${currentStore}`);
+        localStorage.removeItem(getProductsCacheKey(currentStore));
         
         // ✅ Force refresh the stores array from Supabase
         await fetchStores(true);
@@ -16504,18 +16732,21 @@ async function rejectStoreGroup(groupId, modal) {
               throw new Error(`Request ${requestId} has no store associated. Please submit again.`);
             }
             
-            // ✅ Get the store name for display
-            const { data: storeData, error: storeError } = await supabase
-              .from('stores')
-              .select('name')
-              .eq('store_id', storeForThisRequest)
-              .maybeSingle();
+            // ✅ Get the store name for display (case-insensitive)
+            const { data: storeRows, error: storeError } = await applyStoreFilter(
+              supabase
+                .from('stores')
+                .select('name'),
+              'store_id',
+              storeForThisRequest
+            ).limit(1);
             
             if (storeError) {
               console.error('Error fetching store name:', storeError);
             }
             
-            const storeName = storeData ? storeData.name : storeForThisRequest;
+            const storeData = (storeRows && storeRows[0]) || findStoreRecord(storeForThisRequest);
+            const storeName = storeData ? storeData.name : getStoreName(storeForThisRequest);
             
             // Track this store
             if (!storeAffected[storeForThisRequest]) {
@@ -16675,9 +16906,9 @@ async function rejectStoreGroup(groupId, modal) {
         // Clear cache for ALL stores
         const allStoreIds = stores.map(s => s.store_id);
         allStoreIds.forEach(storeId => {
-          localStorage.removeItem(`products_${storeId}`);
+          localStorage.removeItem(getProductsCacheKey(storeId));
         });
-        localStorage.removeItem(`products_${currentStore}`);
+        localStorage.removeItem(getProductsCacheKey(currentStore));
         
         // ✅ Force refresh the stores array from Supabase
         await fetchStores(true);
@@ -16842,7 +17073,7 @@ async function fetchSalesReport(store, employeeId, from, to, unsettledOnly, sile
       .eq('refunded', false)  // ✅ EXCLUDE refunded transactions
       .gt('total', 0);  // ✅ Only positive totals
     
-    if (store && store !== 'all') query = query.eq('store', store);
+    if (store && store !== 'all') query = applyStoreFilter(query, 'store', store);
     if (employeeId && employeeId !== 'all') query = query.eq('employee_id', employeeId);
     
     if (from) {
@@ -16935,11 +17166,14 @@ async function fetchSalesReport(store, employeeId, from, to, unsettledOnly, sile
     console.log(`💰 Net Total: RM ${netTotal.toFixed(2)}`);
     
     // ✅ Get refund count from a separate query (for display purposes)
-    const { data: refundData, error: refundError } = await supabase
+    let refundQuery = supabase
       .from('transactions')
       .select('refund_of')
-      .eq('store', store)
       .lt('total', 0);
+    if (store && store !== 'all') {
+      refundQuery = applyStoreFilter(refundQuery, 'store', store);
+    }
+    const { data: refundData, error: refundError } = await refundQuery;
     
     if (!refundError && refundData) {
       refundData.forEach(tx => {
@@ -17000,7 +17234,7 @@ async function fetchSalesChartData(store, employeeId, from, to) {
       .from('transactions')
       .select('*');
     
-    if (store && store !== 'all') query = query.eq('store', store);
+    if (store && store !== 'all') query = applyStoreFilter(query, 'store', store);
     if (employeeId && employeeId !== 'all') query = query.eq('employee_id', employeeId);
     if (from) query = query.gte('timestamp', from);
     if (to) query = query.lte('timestamp', to);
@@ -17089,7 +17323,7 @@ async function fetchProductSalesReport(store, employeeId, from, to) {
     
     // Only filter by store if it's NOT 'all'
     if (store && store !== 'all') {
-      query = query.eq('store', store);
+      query = applyStoreFilter(query, 'store', store);
       console.log('Filtering by store:', store);
     } else {
       console.log('Getting ALL stores');
@@ -17227,7 +17461,7 @@ async function fetchEmployeeSalesData(store, from, to) {
       .from('transactions')
       .select('employee_id, total');
     
-    if (store && store !== 'all') query = query.eq('store', store);
+    if (store && store !== 'all') query = applyStoreFilter(query, 'store', store);
     if (from) query = query.gte('timestamp', from);
     if (to) query = query.lte('timestamp', to);
     
@@ -17326,12 +17560,11 @@ function renderProductDetails(productsData) {
 
 function updateStoreCard(storeId, salesReport, empData) {
   // ✅ Find the card by store ID
-  const card = document.querySelector(`.store-summary-card[data-store="${storeId}"]`);
+  const card = findStoreElement('.store-summary-card', storeId);
   if (!card || !salesReport) return;
   
   // ✅ Get the store name dynamically
-  const store = stores.find(s => s.store_id === storeId);
-  const storeName = store ? store.name : storeId;
+  const storeName = getStoreName(storeId);
   const emoji = getStoreEmoji(storeId);
   
   card.querySelector('.store-name').innerHTML = `${emoji} ${escapeHtml(storeName)}`;
@@ -17377,7 +17610,7 @@ function attachStoreCardClickListeners() {
 }
 
 function getStoreCardData(storeName) {
-  const card = document.querySelector(`.store-summary-card[data-store="${storeName}"]`);
+  const card = findStoreElement('.store-summary-card', storeName);
   if (!card) return null;
   
   const totalSales = card.querySelector('.store-total')?.innerText || 'Total Sales: RM 0.00';
@@ -17468,7 +17701,7 @@ function renderCardModalContent(index) {
 }
 
 function openStoreCardModal(storeName) {
-  currentCardIndex = storeOrder.indexOf(storeName);
+  currentCardIndex = storeOrder.findIndex(s => storesMatch(s, storeName));
   if (currentCardIndex === -1) currentCardIndex = 0;
   renderCardModalContent(currentCardIndex);
   document.getElementById('storeCardModal').style.display = 'flex';
@@ -17514,7 +17747,7 @@ function attachSwipeListeners() {
 }
 
 async function getCachedStoreReport(store, from, to) {
-  const key = `store_${store}_${from}_${to}`;
+  const key = getStoreReportCacheKey(store, from, to);
   const cached = storeReportCache[key];
   if (cached && (Date.now() - cached.timestamp) < 30000) {
     return cached.data;
@@ -17523,7 +17756,7 @@ async function getCachedStoreReport(store, from, to) {
 }
 
 function setCachedStoreReport(store, from, to, data) {
-  const key = `store_${store}_${from}_${to}`;
+  const key = getStoreReportCacheKey(store, from, to);
   storeReportCache[key] = {
     timestamp: Date.now(),
     data: data
@@ -17605,7 +17838,7 @@ async function updateAdminReport(forceRefresh = false) {
 
     if (needFetch) {
       storeIds.forEach(storeId => {
-        const card = document.querySelector(`.store-summary-card[data-store="${storeId}"]`);
+        const card = findStoreElement('.store-summary-card', storeId);
         if (card) {
           card.querySelector('.store-total').innerHTML = '<span class="report-loading-spinner" style="width:16px;height:16px;"></span> Loading...';
           card.querySelector('.store-cash').innerHTML = '💵 Loading...';
@@ -17827,7 +18060,7 @@ async function openReportsModal() {
         updateStoreCard(store.store_id, cached.salesReport, cached.employeeData);
       } else {
         anyMissing = true;
-        const card = document.querySelector(`.store-summary-card[data-store="${store.store_id}"]`);
+        const card = findStoreElement('.store-summary-card', store.store_id);
         if (card) {
           card.querySelector('.store-total').innerHTML = '<span class="report-loading-spinner"></span> Loading...';
           card.querySelector('.store-cash').innerHTML = '💵 Loading...';
@@ -18038,17 +18271,26 @@ async function updateNonAdminReport(from, to) {
 // ============================================================
 
 function getStoreName(storeId) {
-  const store = stores.find(s => s.store_id === storeId);
-  return store ? store.name : storeId;
+  if (!storeId) return '';
+  const store = findStoreRecord(storeId);
+  if (store && store.name) return store.name;
+  const raw = String(storeId).trim();
+  const key = normalizeStoreKey(raw);
+  if (typeof DEFAULT_STORES !== 'undefined' && Array.isArray(DEFAULT_STORES)) {
+    const def = DEFAULT_STORES.find(d => normalizeStoreKey(d.store_id) === key || normalizeStoreKey(d.name) === key);
+    if (def) return def.name;
+  }
+  return raw;
 }
 
 function getStoreEmoji(storeId) {
+  const key = normalizeStoreKey(storeId);
   const emojiMap = {
     'queens': '🏬',
     'sunshine': '☀️',
     'gurney_paragon': '🏙️'
   };
-  return emojiMap[storeId] || '🏪';
+  return emojiMap[key] || '🏪';
 }
 
 function getStoreNamesObject() {
@@ -18093,9 +18335,7 @@ async function updateNonAdminStatsCards(from, to) {
     console.log('Store total for ' + store + ': RM ' + storeTotals.totalSales.toFixed(2));
   }
 if (storeNameElem) {
-  const store = stores.find(s => s.store_id === currentStore);
-  const storeName = store ? store.name : currentStore;
-  storeNameElem.innerText = storeName;
+  storeNameElem.innerText = getStoreName(currentStore);
 }
   
   // ✅ My Sales = Employee sales across ALL stores, EXCLUDING refunds
@@ -18172,7 +18412,7 @@ async function fetchEmployeeSalesAggregate(store, from, to) {
       .from('transactions')
       .select('employee_id, total');
     
-    if (store && store !== 'all') query = query.eq('store', store);
+    if (store && store !== 'all') query = applyStoreFilter(query, 'store', store);
     if (from) query = query.gte('timestamp', from);
     if (to) query = query.lte('timestamp', to);
     
@@ -18234,23 +18474,22 @@ async function fetchEmployees() {
 }
 
 function populateStoreSelects() {
-  const stores = Array.from(storeSelect.options).map(opt => ({ value: opt.value, text: opt.text }));
+  const storeOptions = Array.from(storeSelect.options).map(opt => ({ value: opt.value, text: opt.text }));
   const receiptsStore = document.getElementById('receiptsStoreSelect');
   if (receiptsStore) {
     // ✅ For non-admin, only show their store
     if (currentEmployee && !currentEmployee.isAdmin) {
-  const store = stores.find(s => s.store_id === currentStore);
-  const storeName = store ? store.name : currentStore;
+      const storeName = getStoreName(currentStore);
       receiptsStore.innerHTML = '';
       const opt = document.createElement('option');
-      opt.value = currentStore;
+      opt.value = getCanonicalStoreId(currentStore);
       opt.textContent = storeName;
       receiptsStore.appendChild(opt);
       receiptsStore.disabled = true;
-} else {
+    } else {
       // Admin: show all stores
       receiptsStore.innerHTML = '<option value="all">All Stores</option>';
-      stores.forEach(s => {
+      storeOptions.forEach(s => {
         const opt = document.createElement('option');
         opt.value = s.value;
         opt.textContent = s.text;
@@ -18392,15 +18631,10 @@ async function bulkUpdateStock(productUpdates) {
   
   const store = currentStore;
   
-  // Find the current store's slot number
-  const currentStoreObj = stores.find(s => s.store_id === store);
-  let stockColumn = `stock_${store}`; // Fallback for old stores
-  
-  if (currentStoreObj && currentStoreObj.slot_number) {
-    const slotNumStr = String(currentStoreObj.slot_number).padStart(2, '0');
-    stockColumn = `stock_store_${slotNumStr}`;
-    console.log(`📦 Using slot-based stock column: ${stockColumn}`);
-  }
+  // Find the current store's slot number or normalized legacy column
+  const currentStoreObj = findStoreRecord(store);
+  const stockColumn = getStockColumnForStore(store, currentStoreObj);
+  console.log(`📦 Using stock column: ${stockColumn}`);
   
   const updates = [];
   
@@ -19277,10 +19511,13 @@ async function updateProduct() {
 async function loadStockHistoryFromSheet() {
   showLoading('Loading saved stock history...');
   try {
-    const { data, error } = await supabase
-      .from('stock_history')
-      .select('*')
-      .eq('store', currentStore)
+    const { data, error } = await applyStoreFilter(
+      supabase
+        .from('stock_history')
+        .select('*'),
+      'store',
+      currentStore
+    )
       .order('timestamp_ms', { ascending: false })
       .limit(100);
     
@@ -19323,7 +19560,15 @@ async function scheduleStockUpdate(productId, newStock) {
 async function getStorePrefix(storeId) {
   try {
     // Find the store in the stores array
-    const store = stores.find(s => s.store_id === storeId);
+    const store = findStoreRecord(storeId);
+    const canonicalTxn = getCanonicalTxnConfig(storeId);
+    if (canonicalTxn) {
+      if (store && store.prefix !== canonicalTxn.prefix) {
+        store.prefix = canonicalTxn.prefix;
+      }
+      console.log(`📋 Using canonical store prefix: ${canonicalTxn.prefix} for ${storeId}`);
+      return canonicalTxn.prefix;
+    }
     
     if (store && store.prefix) {
       console.log(`📋 Using store prefix: ${store.prefix} for ${storeId}`);
@@ -19334,8 +19579,9 @@ async function getStorePrefix(storeId) {
     console.log(`⚠️ No prefix found for ${storeId}, generating one...`);
     
     // Generate a prefix from store ID (first 3 letters + 2 digits)
-    const base = storeId.substring(0, 3).toUpperCase();
-    const hash = storeId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+    const baseId = String(store ? store.store_id : storeId);
+    const base = baseId.substring(0, 3).toUpperCase();
+    const hash = baseId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
     const num = String(hash % 90 + 10).padStart(2, '0');
     const prefix = `${base}${num}`;
     
@@ -19344,7 +19590,7 @@ async function getStorePrefix(storeId) {
       const { error } = await supabase
         .from('stores')
         .update({ prefix: prefix })
-        .eq('store_id', storeId);
+        .eq('store_id', store.store_id);
       
       if (error) {
         console.warn('Failed to update store prefix:', error);
@@ -19366,14 +19612,9 @@ async function getStorePrefix(storeId) {
 }
 async function updateStockOnServer(productId, newStock) {
   try {
-    // Find the current store's slot number
-    const currentStoreObj = stores.find(s => s.store_id === currentStore);
-    let stockColumn = `stock_${currentStore}`; // Fallback for old stores
-    
-    if (currentStoreObj && currentStoreObj.slot_number) {
-      const slotNumStr = String(currentStoreObj.slot_number).padStart(2, '0');
-      stockColumn = `stock_store_${slotNumStr}`;
-    }
+    // Find the current store's slot number or normalized legacy column
+    const currentStoreObj = findStoreRecord(currentStore);
+    const stockColumn = getStockColumnForStore(currentStore, currentStoreObj);
     
     const updateData = {};
     updateData[stockColumn] = newStock;
@@ -19486,7 +19727,7 @@ async function preloadAllStoresData() {
 
 async function preloadProductsForStore(store) {
   try {
-    const cacheKey = `products_${store}`;
+    const cacheKey = getProductsCacheKey(store);
     const now = Date.now();
     const cached = localStorage.getItem(cacheKey);
     
@@ -19514,17 +19755,18 @@ async function preloadProductsForStore(store) {
     
     if (productError) throw productError;
     
-    // Filter products that have stock for this store
-    const stockColumn = `stock_${store}`;
-    const products = allProducts
-      .filter(p => p[stockColumn] !== undefined && p[stockColumn] !== null)
-      .map(p => ({
+    // Resolve stock column using slot_number or normalized lowercase fallback
+    const stockColumn = getStockColumnForStore(store);
+    const products = (allProducts || []).map(p => {
+      const rawStock = readProductStoreField(p, stockColumn, store, 'stock');
+      return {
         id: p.id,
         name: p.name,
         price: parseFloat(p.price),
-        stock: parseInt(p[stockColumn]) || 0,
+        stock: parseInt(rawStock) || 0,
         category: p.category || "Uncategorized"
-      }));
+      };
+    });
     
     let employees = cachedEmployees;
     if (employees.length === 0) {
@@ -19606,8 +19848,8 @@ async function preloadReport() {
 
     if (currentEmployee.isAdmin) {
       try {
-        const stores = ['queens', 'sunshine', 'gurney_paragon'];
-        for (const storeName of stores) {
+        const storeIdsToPreload = (Array.isArray(stores) && stores.length > 0 ? stores.filter(s => s.is_active !== false) : DEFAULT_STORES).map(s => s.store_id);
+        for (const storeName of storeIdsToPreload) {
           const [salesReport, empData] = await Promise.all([
             fetchSalesReport(storeName, 'all', todayStr, todayStr, false, true),
             fetchEmployeeSalesData(storeName, todayStr, todayStr)
@@ -19650,8 +19892,8 @@ async function backgroundSync(force = false) {
     }
     
     const store = currentStore;
-    const cacheKey = `products_${store}`;
-    const hashKey = `products_hash_${store}`;
+    const cacheKey = getProductsCacheKey(store);
+    const hashKey = getProductsHashCacheKey(store);
     const cached = localStorage.getItem(cacheKey);
     
     if (!cached) {
@@ -19672,10 +19914,10 @@ async function backgroundSync(force = false) {
     
     if (error) throw error;
     
-    const stockColumn = `stock_${store}`;
+    const stockColumn = getStockColumnForStore(store);
     const newHash = JSON.stringify(data.map(p => ({ 
       id: p.id, 
-      stock: p[stockColumn] 
+      stock: readProductStoreField(p, stockColumn, store, 'stock')
     })));
     
     if (newHash !== cachedHash) {
@@ -19753,9 +19995,9 @@ async function recordSettlement(store, date, pettyCashFloat, cashSystem, cardSys
   try {
     console.log('📝 Recording settlement for:', { store, date });
     
-    // ✅ Get the store name dynamically
-    const storeObj = stores.find(s => s.store_id === store);
-    const storeName = storeObj ? storeObj.name : store.charAt(0).toUpperCase() + store.slice(1).replace('_', ' ');
+    // ✅ Get the store name dynamically (case-insensitive)
+    const storeObj = findStoreRecord(store);
+    const storeName = storeObj ? storeObj.name : getStoreName(store);
     
     // ✅ FIRST: Check if settlement already exists and is collected
     const status = await checkSettlementStatus(store, date);
@@ -19780,12 +20022,17 @@ async function recordSettlement(store, date, pettyCashFloat, cashSystem, cardSys
     }
     
     // ✅ Check if settlement already exists (but not collected yet)
-    const { data: existing, error: checkError } = await supabase
-      .from('settlements')
-      .select('*')
-      .eq('store', store)
+    const { data: existingRows, error: checkError } = await applyStoreFilter(
+      supabase
+        .from('settlements')
+        .select('*'),
+      'store',
+      store
+    )
       .eq('date', date)
-      .maybeSingle();
+      .order('timestamp', { ascending: false })
+      .limit(1);
+    const existing = existingRows && existingRows[0] ? existingRows[0] : null;
     
     let result;
     
@@ -19821,7 +20068,7 @@ async function recordSettlement(store, date, pettyCashFloat, cashSystem, cardSys
           collected_by: null,
           collected_at: null
         })
-        .eq('store', store)
+        .eq('store', existing.store)
         .eq('date', date)
         .select();
       
@@ -19873,12 +20120,15 @@ async function recordSettlement(store, date, pettyCashFloat, cashSystem, cardSys
     const startDate = new Date(date + 'T00:00:00+08:00');
     const endDate = new Date(date + 'T23:59:59+08:00');
     
-    const { error: updateError } = await supabase
-      .from('transactions')
-      .update({ 
-        settled: true 
-      })
-      .eq('store', store)
+    const { error: updateError } = await applyStoreFilter(
+      supabase
+        .from('transactions')
+        .update({ 
+          settled: true 
+        }),
+      'store',
+      store
+    )
       .gte('timestamp', startDate.toISOString())
       .lte('timestamp', endDate.toISOString())
       .eq('settled', false);
@@ -20136,7 +20386,7 @@ document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('listViewBtn').addEventListener('click', () => setViewMode('list'));
 
   document.getElementById('refreshProductsPanelBtn').addEventListener('click', async () => {
-  localStorage.removeItem(`products_${currentStore}`);
+  localStorage.removeItem(getProductsCacheKey(currentStore));
   await fetchProductsFromSheet(true);
   renderProductGrid();
   
@@ -21426,13 +21676,21 @@ function toFiniteCoord(val) {
 }
 
 function normalizeStoreRecord(raw) {
-  const derivedId = raw.store_id || slugifyStoreId(raw.name) || String(raw.id || '');
+  const derivedId = String(raw.store_id || '').trim() || slugifyStoreId(raw.name) || String(raw.id || '').trim();
+  const derivedKey = normalizeStoreKey(derivedId);
+  const nameKey = normalizeStoreKey(raw.name);
   const fallbackMatch = DEFAULT_STORES.find(
-    d => d.store_id === derivedId || d.name.toLowerCase() === String(raw.name || '').trim().toLowerCase()
+    d => normalizeStoreKey(d.store_id) === derivedKey ||
+         (nameKey && normalizeStoreKey(d.name) === nameKey) ||
+         d.name.toLowerCase() === String(raw.name || '').trim().toLowerCase()
   );
   const lat = toFiniteCoord(raw.latitude !== undefined ? raw.latitude : raw.lat);
   const lng = toFiniteCoord(raw.longitude !== undefined ? raw.longitude : raw.lng);
-  let prefix = raw.prefix;
+  const canonicalTxn =
+    CANONICAL_TXN_PREFIX_CONFIG[derivedKey] ||
+    (nameKey && CANONICAL_TXN_PREFIX_CONFIG[nameKey]) ||
+    (fallbackMatch && CANONICAL_TXN_PREFIX_CONFIG[normalizeStoreKey(fallbackMatch.store_id)]);
+  let prefix = canonicalTxn ? canonicalTxn.prefix : raw.prefix;
   if (!prefix && derivedId) {
     const base = derivedId.substring(0, 3).toUpperCase();
     const hash = derivedId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
@@ -21458,6 +21716,7 @@ async function fetchStores(forceRefresh = false) {
       const { timestamp, data } = JSON.parse(cached);
       if (Date.now() - timestamp < 60000 && Array.isArray(data) && data.length > 0) {
         stores = data.map(normalizeStoreRecord);
+        syncCurrentStoreSelection();
         updateStoreMaps();
         return stores;
       }
@@ -21476,6 +21735,7 @@ async function fetchStores(forceRefresh = false) {
       : DEFAULT_STORES.map(normalizeStoreRecord);
 
     stores = normalized;
+    syncCurrentStoreSelection();
 
     if (stores.length > 0) {
       localStorage.setItem('cachedStores', JSON.stringify({
@@ -21501,7 +21761,11 @@ function updateStoreMaps() {
   if (stores && Array.isArray(stores)) {
     stores.forEach(s => {
       storeIdToName[s.store_id] = s.name;
+      storeIdToName[String(s.store_id).toLowerCase()] = s.name;
+      storeIdToName[normalizeStoreKey(s.store_id)] = s.name;
       storeNameToId[s.name] = s.store_id;
+      storeNameToId[String(s.name).toLowerCase()] = s.store_id;
+      storeNameToId[normalizeStoreKey(s.name)] = s.store_id;
     });
   }
 }
@@ -21509,7 +21773,7 @@ function updateStoreMaps() {
 function getStoreCoords(storeId) {
   // ✅ Ensure stores is defined and is an array
   if (!stores || !Array.isArray(stores)) return null;
-  const store = stores.find(s => s.store_id === storeId);
+  const store = findStoreRecord(storeId);
   if (store) {
     return { lat: store.latitude, lng: store.longitude };
   }
@@ -21551,9 +21815,12 @@ function populateStoreDropdowns() {
       select.appendChild(option);
     });
     
-    // Restore selection if possible
-    if (currentValue && Array.from(select.options).some(opt => opt.value === currentValue)) {
-      select.value = currentValue;
+    // Restore selection if possible (case-insensitive)
+    if (currentValue) {
+      const matchedOpt = Array.from(select.options).find(opt =>
+        opt.value === currentValue || (opt.value !== 'all' && storesMatch(opt.value, currentValue))
+      );
+      if (matchedOpt) select.value = matchedOpt.value;
     }
   });
 }
@@ -21575,14 +21842,9 @@ function renderStoreList() {
   const sortedStores = [...stores].sort((a, b) => (a.slot_number || 999) - (b.slot_number || 999));
   
   sortedStores.forEach(store => {
-    const isCurrent = currentStore === store.store_id;
-    const productCount = products.filter(p => {
-      if (store.slot_number) {
-        const slotNumStr = String(store.slot_number).padStart(2, '0');
-        return p[`available_store_${slotNumStr}`] !== false;
-      }
-      return false;
-    }).length;
+    const isCurrent = storesMatch(currentStore, store.store_id);
+    const availabilityKey = getAvailabilityColumnForStore(store.store_id, store);
+    const productCount = products.filter(p => p[availabilityKey] !== false).length;
     
     const slotDisplay = store.slot_number ? `#${String(store.slot_number).padStart(2, '0')}` : 'No slot';
     
@@ -21710,12 +21972,13 @@ function renderStoreCashCards(container) {
 }
 
 function getStoreEmoji(storeId) {
+  const key = normalizeStoreKey(storeId);
   const emojiMap = {
     'queens': '🏬',
     'sunshine': '☀️',
     'gurney_paragon': '🏙️'
   };
-  return emojiMap[storeId] || '🏪';
+  return emojiMap[key] || '🏪';
 }
 
 function renderAllDynamicStoreContent() {
@@ -21771,12 +22034,13 @@ function renderStoreCashCards(container) {
 // ============================================================
 
 function getStoreEmoji(storeId) {
+  const key = normalizeStoreKey(storeId);
   const emojiMap = {
     'queens': '🏬',
     'sunshine': '☀️',
     'gurney_paragon': '🏙️'
   };
-  return emojiMap[storeId] || '🏪';
+  return emojiMap[key] || '🏪';
 }
 
 // ============================================================
@@ -22062,7 +22326,7 @@ async function addStore() {
     
     // Save handler
     saveBtn.addEventListener('click', async () => {
-      const storeId = storeIdInput.value.trim().toLowerCase().replace(/\s+/g, '_');
+      const storeId = slugifyStoreId(storeIdInput.value);
       const name = nameInput.value.trim();
       const address = addressInput.value.trim();
       const lat = parseFloat(latInput.value);
@@ -22086,7 +22350,7 @@ async function addStore() {
       }
       
       // Check if store ID already exists
-      if (stores.find(s => s.store_id === storeId)) {
+      if (findStoreRecord(storeId)) {
         storeIdInput.style.borderColor = '#ef4444';
         storeIdInput.style.boxShadow = '0 0 0 4px rgba(239,68,68,0.15)';
         await showAlertModal('Error', `Store ID "${storeId}" already exists!`);
@@ -22236,7 +22500,7 @@ async function addStore() {
 }
 
 async function editStore(storeId) {
-  const store = stores.find(s => s.store_id === storeId);
+  const store = findStoreRecord(storeId);
   if (!store) {
     await showAlertModal('Error', 'Store not found.');
     return;
@@ -22509,7 +22773,7 @@ async function editStore(storeId) {
         const { error } = await supabase
           .from('stores')
           .update(updateData)
-          .eq('store_id', storeId);
+          .eq('store_id', store.store_id);
         
         if (error) throw error;
         
@@ -22540,15 +22804,22 @@ async function editStore(storeId) {
           </div>`
         );
         
-        // Refresh stores and UI
+        // Invalidate caches and refresh stores and UI
+        localStorage.removeItem('cachedStores');
+        if (typeof invalidateAllReportCaches === 'function') invalidateAllReportCaches();
         await fetchStores(true);
         renderStoreList();
         populateStoreDropdowns();
         renderAllDynamicStoreContent();
         
-        // If this was the current store, update the header
-        if (currentStore === storeId) {
-          document.getElementById('storeSelect').value = storeId;
+        // If this was the current store, keep header & currentStore synced
+        if (storesMatch(currentStore, store.store_id)) {
+          const refreshed = findStoreRecord(store.store_id);
+          if (refreshed) {
+            currentStore = refreshed.store_id;
+            const storeEl = document.getElementById('storeSelect');
+            if (storeEl) storeEl.value = refreshed.store_id;
+          }
         }
         
       } catch (err) {
@@ -22565,8 +22836,9 @@ async function editStore(storeId) {
 }
 // Helper function - add this to your code
 async function addStoreColumnsViaPG(storeId) {
-  const availabilityField = `available_${storeId}`;
-  const stockField = `stock_${storeId}`;
+  const storeKey = normalizeStoreKey(storeId);
+  const availabilityField = `available_${storeKey}`;
+  const stockField = `stock_${storeKey}`;
   
   const sql = `
     ALTER TABLE products ADD COLUMN IF NOT EXISTS "${availabilityField}" BOOLEAN DEFAULT true;
@@ -22601,12 +22873,12 @@ async function addStoreColumnsViaPG(storeId) {
 }
 async function deleteStore(storeId) {
   // Prevent deleting current store
-  if (currentStore === storeId) {
+  if (storesMatch(currentStore, storeId)) {
     await showAlertModal('Cannot Delete', 'You cannot delete the currently active store. Please switch to another store first.');
     return;
   }
   
-  const store = stores.find(s => s.store_id === storeId);
+  const store = findStoreRecord(storeId);
   if (!store) {
     await showAlertModal('Error', 'Store not found.');
     return;
@@ -22638,7 +22910,7 @@ async function deleteStore(storeId) {
       const { error: releaseError } = await supabase
         .from('stores')
         .update({ slot_number: null })
-        .eq('store_id', storeId);
+        .eq('store_id', store.store_id);
       
       if (releaseError) {
         console.warn('Failed to release slot:', releaseError);
@@ -22652,7 +22924,7 @@ async function deleteStore(storeId) {
     const { error: deleteError } = await supabase
       .from('stores')
       .delete()
-      .eq('store_id', storeId);
+      .eq('store_id', store.store_id);
     
     if (deleteError) {
       console.error('Delete error:', deleteError);
@@ -22665,7 +22937,7 @@ async function deleteStore(storeId) {
           is_active: false,
           slot_number: null
         })
-        .eq('store_id', storeId);
+        .eq('store_id', store.store_id);
       
       if (softError) throw softError;
       
@@ -22688,7 +22960,7 @@ async function deleteStore(storeId) {
     renderAllDynamicStoreContent();
     
     // ✅ STEP 4: If the deleted store was the current store, switch to first available
-    if (currentStore === storeId && stores.length > 0) {
+    if (storesMatch(currentStore, store.store_id) && stores.length > 0) {
       await switchStore(stores[0].store_id);
     }
     
@@ -22709,16 +22981,15 @@ async function deleteStore(storeId) {
 // ============================================================
 
 async function switchStore(storeId) {
-  if (storeId === currentStore) return;
-  
-  const store = stores.find(s => s.store_id === storeId);
+  const store = findStoreRecord(storeId);
   if (!store) return;
+  if (storesMatch(store.store_id, currentStore)) return;
   
   const confirmed = await showConfirmModal('Switch Store', `Switch to "${store.name}"? This will reload products for this store.`);
   if (!confirmed) return;
   
-  currentStore = storeId;
-  document.getElementById('storeSelect').value = storeId;
+  currentStore = store.store_id;
+  document.getElementById('storeSelect').value = store.store_id;
   
   // Clear cart
   clearCart();
@@ -22844,8 +23115,9 @@ async function initializeStores() {
   renderAllDynamicStoreContent();
 
   // Keep storeSelect synced with currentStore without racing autoSelectOnLoad's GPS flow
-  const targetStore = currentStore && stores.some(s => s.store_id === currentStore)
-    ? currentStore
+  const matchedCurrent = currentStore ? findStoreRecord(currentStore) : null;
+  const targetStore = matchedCurrent
+    ? matchedCurrent.store_id
     : (stores[0] ? stores[0].store_id : '');
   if (targetStore) {
     currentStore = targetStore;
